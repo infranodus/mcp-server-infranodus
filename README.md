@@ -175,7 +175,7 @@ InfraNodus MCP Server enables LLM workflows and AI assistants to analyze text us
     - For "remember this", "save this to memory", or ideas, plans, and decisions worth keeping
     - With `graphName`: writes immediately to that graph, no opt-in, no dry run; reuse the name to append
     - With `scope` instead: `topic` (+ `topic`, graph `memory-<topic>`) for an outside subject, client or case, or `personal` (graph `personal-<user>`) for your own preferences and setup. These must be enabled once with `enable_memory`, and each batch is a dry run until approved, like project learnings
-    - Mark entities with [[wikilinks]] (at least two per statement); pass categories and timestamps for later filtering
+    - Mark every important entity a statement names with [[wikilinks]] (usually 2-4 per statement, at least two); pass categories and timestamps for later filtering
 
 28. **memory_get_relations** (Recall from InfraNodus Memory)
     - Recall what was previously saved to memory about a concept or entity

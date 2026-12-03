@@ -71,7 +71,7 @@ export const addMemoryTool = {
 	definition: {
 		title: `Save to ${brand.name} Memory`,
 		description:
-			`Save statements to a named persistent memory graph in the user's ${brand.name} account and return its name and URL. Use whenever the user says "remember this", "save this to memory", "add to ${brand.name} memory", or wants ideas, plans, or decisions from the conversation kept. Mark entities with [[wikilinks]] (at least two per statement), pass categories and timestamps for later filtering. ` +
+			`Save statements to a named persistent memory graph in the user's ${brand.name} account and return its name and URL. Use whenever the user says "remember this", "save this to memory", "add to ${brand.name} memory", or wants ideas, plans, or decisions from the conversation kept. Mark every important entity a statement names with [[wikilinks]] (usually 2-4 per statement, at least two), pass categories and timestamps for later filtering. ` +
 			`Two ways: with graphName it writes immediately to that graph (no opt-in, no dry run; reuse graphName to append). With scope it writes to the user's kept memory instead of a graph you name — 'topic' + topic for an outside subject, client or case, 'personal' for the user's own preferences and setup — which must be enabled with enable_memory and is a dry run until confirm: true, like add_project_learnings. ` +
 			`Distinct from add_project_learnings, which is gated operational knowledge about a codebase; personal facts never go there.`,
 		inputSchema: AddMemorySchema.shape,

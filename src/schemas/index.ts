@@ -351,7 +351,7 @@ export const AddMemorySchema = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Text that you'd like to analyze. Use new lines to separate separate statements, relations, and paragraphs in each text (but not the sentences). Detect the entities in every statement and use [[wikilinks]] syntax to mark them, unless the user explicitly requests automatic entity detection. Every statement should have at least two entities marked. Provide either this or statements.",
+			"Text that you'd like to analyze. Use new lines to separate separate statements, relations, and paragraphs in each text (but not the sentences). Detect the entities in every statement and use [[wikilinks]] syntax to mark them, unless the user explicitly requests automatic entity detection. Mark every important entity a statement names: usually 2-4 per statement, at least two. Provide either this or statements.",
 		),
 	statements: statementsField,
 	categories: categoriesField.describe(SAVED_GRAPH_CATEGORIES_NOTE),
@@ -2203,7 +2203,7 @@ export const AddProjectLearningsSchema = z.object({
 			.min(1)
 			.max(10)
 			.describe(
-				"One learning per statement, at most 2 sentences each, with at least two [[wikilinked]] entities (file paths, modules, concepts, tools). Only project knowledge that is not derivable from the code in a few reads, would have saved time up front, survived verification, and ideally connects things that are not obviously connected. Include a self-assessment of how the work went: what approach worked well in this project and should be repeated, and what should be done differently next time (type 'approach'). Never anything about the user; never secrets, hostnames, env values, or verbatim error output.",
+				"One learning per statement, at most 2 sentences each, with every important thing it names marked as a [[wikilinked]] entity (file paths, modules, functions, settings, concepts, tools): usually 2-4 per statement, at least two. Only project knowledge that is not derivable from the code in a few reads, would have saved time up front, survived verification, and ideally connects things that are not obviously connected. Include a self-assessment of how the work went: what approach worked well in this project and should be repeated, and what should be done differently next time (type 'approach'). Never anything about the user; never secrets, hostnames, env values, or verbatim error output.",
 			),
 		types: z
 			.array(
