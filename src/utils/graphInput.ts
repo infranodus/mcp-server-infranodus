@@ -20,8 +20,47 @@ export interface GraphInputParams {
 }
 
 export type GraphInputResult =
-	| { ok: true; payload: WikilinksPayload & { text: string } }
+	| {
+			ok: true;
+			payload: WikilinksPayload & { text: string };
+			splitStatements?: SplitStatementsNotice;
+	  }
 	| { ok: false; error: string };
+
+// The API stores one statement per line and per 1000 characters
+// (maxStatementLength in the backend), cutting at the last space. A longer
+// entry of `statements` is saved as several statements that each carry the
+// entry's categories and timestamp, and nothing in the API response says so.
+export const MAX_STATEMENT_LENGTH = 1000;
+
+export interface SplitStatementsNotice {
+	limit: number;
+	statements: { index: number; length: number; reason: string }[];
+	note: string;
+}
+
+export function findSplitStatements(
+	statements: string[],
+): SplitStatementsNotice | undefined {
+	const split = statements.flatMap((statement, index) => {
+		const hasLineBreak = /[\r\n]/.test(statement.trim());
+		const tooLong = statement.length > MAX_STATEMENT_LENGTH;
+		if (!hasLineBreak && !tooLong) return [];
+		const reason =
+			hasLineBreak && tooLong
+				? "line break and length"
+				: hasLineBreak
+					? "line break"
+					: "length";
+		return [{ index, length: statement.length, reason }];
+	});
+	if (split.length === 0) return undefined;
+	return {
+		limit: MAX_STATEMENT_LENGTH,
+		statements: split,
+		note: `${split.length} of ${statements.length} statements were stored as several statements each: a statement is cut at every line break and at ${MAX_STATEMENT_LENGTH} characters. Each part keeps the categories and timestamp of its statement. To keep one statement per entry, shorten these (index is the position in \`statements\`, from 0), then delete the parts with delete_statements and upload them again.`,
+	};
+}
 
 // ISO 8601 only, deliberately. The API's convertAnyDate() reorders D/M/Y and
 // M/D/Y only when one component exceeds 12, so "03.05.2026" meant as 3 May is
@@ -96,6 +135,7 @@ export async function resolveGraphInput(
 				timestamps,
 				categoriesAsNodes,
 			) as WikilinksPayload & { text: string },
+			splitStatements: findSplitStatements(statements),
 		};
 	}
 
