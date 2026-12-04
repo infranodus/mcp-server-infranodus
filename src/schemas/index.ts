@@ -126,6 +126,7 @@ const ENTITY_MODES = [
 	"none",
 	"detectEntities",
 	"extractEntitiesOnly",
+	"aiExtractEntitiesOnly",
 	"aiKnowledgeGraph",
 ] as const;
 
@@ -139,21 +140,22 @@ const entityModesDescription =
 	"How the graph's nodes are made. " +
 	"none: from the words of the text (default; for text, gap and topical analysis). " +
 	"detectEntities: an algorithm (TextRazor) finds names of people, places, organizations and the like and marks them as entities; the graph mixes them with ordinary words. " +
-	"extractEntitiesOnly: the same algorithm finds the names, and only they become nodes. For plain text without [[wikilinks]]; statements you already wrote as [[entity]] statements go in with wikilinksMode: 'wikilinksOnly' instead. " +
+	"extractEntitiesOnly: the same algorithm finds the names, and only they become nodes. For plain text without [[wikilinks]]; statements you already wrote as [[entity]] statements go in with wikilinksMode: 'wikilinksOnly' instead. Both keep the text, categories and timestamps of `statements`. " +
+	"aiExtractEntitiesOnly: the same as extractEntitiesOnly, but an AI model picks the entities, so it also finds the names that are specific to your content (features, pages, files, internal terms). Your statements are kept word for word, with their categories and timestamps; only [[brackets]] are added, and only those entities become nodes. The result reports `entityMarking`: how many statements were marked and which were stored unchanged. Slower: one AI call per ~12,000 characters, which counts against the AI quota. " +
 	"aiKnowledgeGraph: an AI model writes [[entity]] statements about the input, a topic or a text, and only those entities become nodes; no algorithm detection. Use for a knowledge graph of a topic or a text. Slower: one AI call per ~12,000 characters, which counts against the AI quota.";
 
 const aiGraphModelField = z
 	.enum(AI_MODELS)
 	.optional()
 	.describe(
-		"Only with modifyAnalyzedText: 'aiKnowledgeGraph'. AI model that writes the entity statements. Default: claude-opus-5-5; the -mini and -lite variants are faster and cheaper.",
+		"Only with modifyAnalyzedText: 'aiKnowledgeGraph' or 'aiExtractEntitiesOnly'. AI model that writes the entity statements or marks the entities. Default: claude-opus-5-5; the -mini and -lite variants are faster and cheaper.",
 	);
 
 const aiGraphInstructionsField = z
 	.string()
 	.optional()
 	.describe(
-		"Only with modifyAnalyzedText: 'aiKnowledgeGraph'. The user's own instructions for the AI model, e.g. 'only people and organizations' or 'focus on 1950-1970'. They can change which entities and relations to include, the scope and the number of statements, but not the output format.",
+		"Only with modifyAnalyzedText: 'aiKnowledgeGraph' or 'aiExtractEntitiesOnly'. The user's own instructions for the AI model, e.g. 'only people and organizations' or 'focus on 1950-1970'. With aiKnowledgeGraph they can change which entities and relations to include, the scope and the number of statements, but not the output format. With aiExtractEntitiesOnly they say which entities to mark; the statements themselves are never changed.",
 	);
 
 export const GenerateGraphSchema = z.object({
