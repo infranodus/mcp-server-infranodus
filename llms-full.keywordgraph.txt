@@ -52,6 +52,7 @@ Get API key at: https://keywordgraph.com/api-access
 - `none` (default): Word co-occurrence graph
 - `detectEntities`: An algorithm marks names as entities, mixed with the words
 - `extractEntitiesOnly`: An algorithm finds names and only they become nodes. For plain text without `[[wikilinks]]`; for text already written as `[[entity]]` statements use `wikilinksMode: wikilinksOnly`
+- `aiExtractEntitiesOnly` (`generate_knowledge_graph`, `create_knowledge_graph`): Your statements are kept word for word, with their categories and timestamps, and an AI model marks the `[[entities]]` in them, including names specific to your content; only those become nodes. Uses AI credits; optional `instructions` and `modelToUse`
 - `aiKnowledgeGraph` (`generate_knowledge_graph`, `create_knowledge_graph`): An AI model writes `[[entity]]` statements about a topic or a text, and only those entities become nodes. Slower, uses AI credits; optional `instructions` and `modelToUse`
 
 **AI models** (`modelToUse` parameter, no additional API keys needed):

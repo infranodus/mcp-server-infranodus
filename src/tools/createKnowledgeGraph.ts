@@ -4,7 +4,11 @@ import { CreateGraphSchema } from "../schemas/index.js";
 import { makeInfraNodusRequest } from "../api/client.js";
 import { resolveGraphInput } from "../utils/graphInput.js";
 import { transformToStructuredOutput } from "../utils/transformers.js";
-import { aiKnowledgeGraphPayload } from "../utils/aiKnowledgeGraph.js";
+import {
+	aiKnowledgeGraphPayload,
+	aiMarkedEntitiesPayload,
+	type EntityMarking,
+} from "../utils/aiKnowledgeGraph.js";
 import { ToolHandlerContext } from "../types/index.js";
 
 function errorContent(message: string) {
@@ -54,11 +58,33 @@ export const createKnowledgeGraphTool = {
 				payload = generated.payload;
 			}
 
+			// 'aiExtractEntitiesOnly': the caller's statements are kept, and an
+			// AI model only marks the [[entities]] in them.
+			const aiExtractEntities =
+				params.modifyAnalyzedText === "aiExtractEntitiesOnly";
+			let entityMarking: EntityMarking | undefined;
+			if (aiExtractEntities) {
+				const marked = await aiMarkedEntitiesPayload(
+					input.payload,
+					{
+						modelToUse: params.modelToUse,
+						instructions: params.instructions,
+						categoriesAsNodes: params.categoriesAsNodes,
+					},
+					context,
+				);
+				if (!marked.ok) return errorContent(marked.error);
+				payload = marked.payload;
+				entityMarking = marked.entityMarking;
+			}
+			// Either way the entities are in the text already: no detection on top.
+			const aiEntities = aiKnowledgeGraph || aiExtractEntities;
+
 			const includeNodesAndEdges = params.addNodesAndEdges;
 			const includeGraph = params.includeGraph;
 			const fullGraph = params.fullGraph === true;
 			const buildingEntitiesGraph =
-				params.modifyAnalyzedText === "extractEntitiesOnly" || aiKnowledgeGraph;
+				params.modifyAnalyzedText === "extractEntitiesOnly" || aiEntities;
 			// Build query parameters. fullGraph overrides the compaction flags:
 			// the API returns the raw graphology graph (all node/edge attributes,
 			// edge context_matrix, nodes_to_statements_map) and, when statements
@@ -101,7 +127,7 @@ export const createKnowledgeGraphTool = {
 				...payload,
 			};
 
-			if (aiKnowledgeGraph) {
+			if (aiEntities) {
 				// Same graph type the app gives its AI entity graphs.
 				requestBody.contextType = "WIKILINKS";
 			} else if (
@@ -139,9 +165,13 @@ export const createKnowledgeGraphTool = {
 					{
 						type: "text" as const,
 						text: JSON.stringify(
-							!aiKnowledgeGraph && input.splitStatements
-								? { ...structuredOutput, splitStatements: input.splitStatements }
-								: structuredOutput,
+							{
+								...structuredOutput,
+								...(!aiKnowledgeGraph && input.splitStatements
+									? { splitStatements: input.splitStatements }
+									: {}),
+								...(entityMarking ? { entityMarking } : {}),
+							},
 							null,
 							2,
 						),

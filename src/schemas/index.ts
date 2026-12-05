@@ -126,6 +126,7 @@ const ENTITY_MODES = [
 	"none",
 	"detectEntities",
 	"extractEntitiesOnly",
+	"aiExtractEntitiesOnly",
 	"aiKnowledgeGraph",
 ] as const;
 
@@ -139,21 +140,22 @@ const entityModesDescription =
 	"How the graph's nodes are made. " +
 	"none: from the words of the text (default; for text, gap and topical analysis). " +
 	"detectEntities: an algorithm (TextRazor) finds names of people, places, organizations and the like and marks them as entities; the graph mixes them with ordinary words. " +
-	"extractEntitiesOnly: the same algorithm finds the names, and only they become nodes. For plain text without [[wikilinks]]; statements you already wrote as [[entity]] statements go in with wikilinksMode: 'wikilinksOnly' instead. " +
+	"extractEntitiesOnly: the same algorithm finds the names, and only they become nodes. For plain text without [[wikilinks]]; statements you already wrote as [[entity]] statements go in with wikilinksMode: 'wikilinksOnly' instead. Both keep the text, categories and timestamps of `statements`. " +
+	"aiExtractEntitiesOnly: like extractEntitiesOnly, but an AI model picks the entities, so names specific to your content (features, files, internal terms) are found too. Statements stay word for word, with their categories and timestamps; plural and inflected forms of an entity share one node. Uses the AI quota. " +
 	"aiKnowledgeGraph: an AI model writes [[entity]] statements about the input, a topic or a text, and only those entities become nodes; no algorithm detection. Use for a knowledge graph of a topic or a text. Slower: one AI call per ~12,000 characters, which counts against the AI quota.";
 
 const aiGraphModelField = z
 	.enum(AI_MODELS)
 	.optional()
 	.describe(
-		"Only with modifyAnalyzedText: 'aiKnowledgeGraph'. AI model that writes the entity statements. Default: claude-opus-5-5; the -mini and -lite variants are faster and cheaper.",
+		"Only with modifyAnalyzedText: 'aiKnowledgeGraph' or 'aiExtractEntitiesOnly'. AI model that writes the entity statements or marks the entities. Default: claude-opus-5-5; the -mini and -lite variants are faster and cheaper.",
 	);
 
 const aiGraphInstructionsField = z
 	.string()
 	.optional()
 	.describe(
-		"Only with modifyAnalyzedText: 'aiKnowledgeGraph'. The user's own instructions for the AI model, e.g. 'only people and organizations' or 'focus on 1950-1970'. They can change which entities and relations to include, the scope and the number of statements, but not the output format.",
+		"Only with modifyAnalyzedText: 'aiKnowledgeGraph' or 'aiExtractEntitiesOnly'. The user's own instructions for the AI model, e.g. 'only people and organizations' or 'focus on 1950-1970'. With aiKnowledgeGraph they can change which entities and relations to include, the scope and the number of statements, but not the output format. With aiExtractEntitiesOnly they say which entities to mark; the statements themselves are never changed.",
 	);
 
 export const GenerateGraphSchema = z.object({
@@ -351,7 +353,7 @@ export const AddMemorySchema = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Text that you'd like to analyze. Use new lines to separate separate statements, relations, and paragraphs in each text (but not the sentences). Detect the entities in every statement and use [[wikilinks]] syntax to mark them, unless the user explicitly requests automatic entity detection. Every statement should have at least two entities marked. Provide either this or statements.",
+			"Text that you'd like to analyze. Use new lines to separate separate statements, relations, and paragraphs in each text (but not the sentences). Detect the entities in every statement and use [[wikilinks]] syntax to mark them, unless the user explicitly requests automatic entity detection. Mark every important entity a statement names: usually 2-4 per statement, at least two. Provide either this or statements.",
 		),
 	statements: statementsField,
 	categories: categoriesField.describe(SAVED_GRAPH_CATEGORIES_NOTE),
@@ -2203,7 +2205,7 @@ export const AddProjectLearningsSchema = z.object({
 			.min(1)
 			.max(10)
 			.describe(
-				"One learning per statement, at most 2 sentences each, with at least two [[wikilinked]] entities (file paths, modules, concepts, tools). Only project knowledge that is not derivable from the code in a few reads, would have saved time up front, survived verification, and ideally connects things that are not obviously connected. Include a self-assessment of how the work went: what approach worked well in this project and should be repeated, and what should be done differently next time (type 'approach'). Never anything about the user; never secrets, hostnames, env values, or verbatim error output.",
+				"One learning per statement, at most 2 sentences each, with every important thing it names marked as a [[wikilinked]] entity (file paths, modules, functions, settings, concepts, tools): usually 2-4 per statement, at least two. Only project knowledge that is not derivable from the code in a few reads, would have saved time up front, survived verification, and ideally connects things that are not obviously connected. Include a self-assessment of how the work went: what approach worked well in this project and should be repeated, and what should be done differently next time (type 'approach'). Never anything about the user; never secrets, hostnames, env values, or verbatim error output.",
 			),
 		types: z
 			.array(
