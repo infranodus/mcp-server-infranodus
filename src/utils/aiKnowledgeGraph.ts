@@ -116,81 +116,50 @@ export async function aiKnowledgeGraphPayload(
 
 // ---------------------------------------------------------------------------
 // modifyAnalyzedText 'aiExtractEntitiesOnly': the caller's own statements are
-// kept, with their categories and timestamps, and an AI model only puts
-// [[brackets]] around the entities in them. The counterpart of
-// 'extractEntitiesOnly', where an algorithm picks the entities and misses the
-// names that exist only in the caller's content.
+// kept, with their categories and timestamps, and an AI model only marks the
+// [[entities]] in them. The counterpart of 'extractEntitiesOnly', where an
+// algorithm picks the entities and misses the names that exist only in the
+// caller's content. The app does the marking (its 'entity markup' query
+// type): the model names the entities of each statement and the app puts the
+// brackets around those words, so the text never passes through the model.
 // ---------------------------------------------------------------------------
 
-// The API stores at most this many characters per statement and cuts the rest
-// into a second one.
-const STATEMENT_MAX_LENGTH = 1000;
-
-// Sent as the user's instructions of the app's 'entity graph' prompt, which
-// gives them precedence over its own rules on what to write.
-export const MARK_ENTITIES_INSTRUCTIONS = [
-	"Do not write new statements. The input is a numbered list of statements, one per line, in the form `N| text`.",
-	"Return every line exactly once, in the same order, with the same number and exactly the same words and punctuation.",
-	"Change nothing except adding [[double square brackets]] around the entities.",
-	"Mark every important entity a statement names: products, features, pages, tools, services, files, organizations, people, places and key concepts, including names that are specific to this content.",
-	"Put the brackets around the words as they stand in the text, and mark an entity wherever it occurs.",
-	"Do not mark generic words. Leave existing [[brackets]] as they are. A line that names no entity is returned unchanged.",
-	"Do not merge, split, shorten, translate or reorder lines.",
-].join(" ");
-
-const NUMBERED_LINE = /^(\d+)\|\s?(.*)$/;
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const withoutBrackets = (text: string) => text.replace(/\[\[([^[\]]+)\]\]/g, "$1");
-
-export function numberStatements(statements: string[], offset = 0): string {
-	return statements
-		.map((statement, index) => `${offset + index + 1}| ${oneLine(statement)}`)
-		.join("\n");
-}
 
 export interface EntityMarking {
 	statements: number;
 	marked: number;
 	/** Statements stored as the caller sent them, with the reason (index from 0). */
 	unchanged: { index: number; reason: string }[];
+	/** Forms of an entity (plural, a case) that share the node of its dictionary form. */
+	mergedForms: number;
+}
+
+interface EntityMarkupResponse {
+	statements?: unknown;
+	entityMarking?: { unchanged?: { index: number; reason: string }[] };
+	/** A form of an entity as written, to the node of its dictionary form. */
+	synonyms?: unknown;
+	error?: unknown;
+	errorCode?: string;
 }
 
 /**
- * Take the model's lines back onto the caller's statements. A line is used
- * only when it is the caller's statement plus brackets and nothing else, so
- * the model can never reword, drop or invent content; anything else keeps the
- * original text.
+ * The app's pairs of an entity form and the node of its dictionary form
+ * ("москве" to "[[москва]]"), added to those of the earlier batches. The
+ * first replacement of a word is kept.
  */
-export function mergeMarkedStatements(
-	originals: string[],
-	lines: string[],
-): { statements: string[]; unchanged: EntityMarking["unchanged"] } {
-	const returned = new Map<number, string>();
-	for (const line of lines) {
-		const match = NUMBERED_LINE.exec(line.trim());
-		if (match && !returned.has(Number(match[1]))) {
-			returned.set(Number(match[1]), oneLine(match[2]));
+export function addEntityForms(forms: Record<string, string>, synonyms: unknown): void {
+	if (!synonyms || typeof synonyms !== "object" || Array.isArray(synonyms)) return;
+	for (const [word, replacement] of Object.entries(synonyms)) {
+		if (typeof replacement === "string" && replacement && !(word in forms)) {
+			forms[word] = replacement;
 		}
 	}
-	const unchanged: EntityMarking["unchanged"] = [];
-	const statements = originals.map((original, index) => {
-		const marked = returned.get(index + 1);
-		const keep = (reason: string) => {
-			unchanged.push({ index, reason });
-			return original;
-		};
-		if (marked === undefined) return keep("not returned by the model");
-		if (withoutBrackets(marked) !== withoutBrackets(oneLine(original)))
-			return keep("the model changed the text");
-		if (marked === oneLine(original)) return keep("no entity marked");
-		if (marked.length > STATEMENT_MAX_LENGTH && original.length <= STATEMENT_MAX_LENGTH)
-			return keep(`over ${STATEMENT_MAX_LENGTH} characters with the brackets`);
-		return marked;
-	});
-	return { statements, unchanged };
 }
 
-/** Statements in batches the model can return whole (about chunkSize characters). */
+/** Statements in batches of about chunkSize characters, one request each. */
 function batchStatements(statements: string[], chunkSize: number): string[][] {
 	const batches: string[][] = [];
 	let size = 0;
@@ -206,10 +175,42 @@ function batchStatements(statements: string[], chunkSize: number): string[][] {
 }
 
 /**
+ * The caller's statements with the app's brackets. The app answers one
+ * statement for each one sent; a statement is taken from it only when it is
+ * the caller's own plus brackets, so the metadata can never drift onto other
+ * text.
+ */
+export function takeMarkedStatements(
+	originals: string[],
+	response: EntityMarkupResponse,
+): { statements: string[]; unchanged: EntityMarking["unchanged"] } {
+	const returned = Array.isArray(response.statements) ? response.statements : [];
+	const reasons = new Map(
+		(response.entityMarking?.unchanged ?? []).map((entry) => [entry.index, entry.reason]),
+	);
+	const unchanged: EntityMarking["unchanged"] = [];
+	const statements = originals.map((original, index) => {
+		const marked = returned.length === originals.length ? returned[index] : undefined;
+		if (
+			typeof marked !== "string" ||
+			withoutBrackets(oneLine(marked)) !== withoutBrackets(oneLine(original))
+		) {
+			unchanged.push({ index, reason: "not returned as sent" });
+			return original;
+		}
+		if (marked === original) {
+			unchanged.push({ index, reason: reasons.get(index) ?? "no entity marked" });
+		}
+		return marked;
+	});
+	return { statements, unchanged };
+}
+
+/**
  * Turn the resolved input of generate/create_knowledge_graph into the same
  * statements with [[entities]] marked by an AI model, built with wikilinksOnly.
- * A text is taken line by line; categories and timestamps stay on their
- * statements.
+ * Statements keep their categories and timestamps. A text is sent as text, so
+ * the app splits it the way it stores it, a long paragraph included.
  */
 export async function aiMarkedEntitiesPayload(
 	input: WikilinksPayload & { text: string },
@@ -224,8 +225,9 @@ export async function aiMarkedEntitiesPayload(
 	| { ok: true; payload: WikilinksPayload & { text: string }; entityMarking: EntityMarking }
 	| { ok: false; error: string }
 > {
-	const originals = input.statements?.length
-		? input.statements
+	const ownStatements = Boolean(input.statements?.length);
+	const originals = ownStatements
+		? (input.statements as string[])
 		: input.text
 				.split("\n")
 				.map((line) => line.trim())
@@ -239,23 +241,30 @@ export async function aiMarkedEntitiesPayload(
 	const progress = new ProgressReporter(context ?? {}, batches.length);
 	const statements: string[] = [];
 	const unchanged: EntityMarking["unchanged"] = [];
+	const forms: Record<string, string> = {};
 	for (const [index, batch] of batches.entries()) {
 		await progress.report(
 			index,
 			`Marking entities: part ${index + 1} of ${batches.length}`,
 		);
-		const response = await makeInfraNodusRequest("/aiAdvice", {
+		const response = (await makeInfraNodusRequest("/aiAdvice", {
 			saveToGraphAndRedirect: false,
-			aiQueryType: "entity graph",
+			aiQueryType: "entity markup",
 			mode: "gptchat",
 			modelToUse: options.modelToUse ?? DEFAULT_GRAPH_MODEL,
-			prompt: [{ role: "user", content: numberStatements(batch) }],
-			modifyAnalyzedText: "none",
-			replaceEntities: false,
-			systemPrompt: instructions
-				? `${MARK_ENTITIES_INSTRUCTIONS}\n\nWhich entities to mark: ${instructions}`
-				: MARK_ENTITIES_INSTRUCTIONS,
-		});
+			...(ownStatements
+				? { statements: batch }
+				: { prompt: [{ role: "user", content: batch.join("\n") }] }),
+			...(instructions ? { systemPrompt: instructions } : {}),
+		})) as EntityMarkupResponse;
+		// A part without any entity is not a failure of the whole text.
+		if (response.errorCode === "no_entities") {
+			unchanged.push(
+				...batch.map((_, i) => ({ index: statements.length + i, reason: "no entity marked" })),
+			);
+			statements.push(...batch);
+			continue;
+		}
 		// /aiAdvice returns error envelopes with HTTP 200.
 		if (response.error) {
 			const message =
@@ -270,11 +279,33 @@ export async function aiMarkedEntitiesPayload(
 						: message,
 			};
 		}
-		const merged = mergeMarkedStatements(batch, extractLineSeparatedStatements(response));
-		unchanged.push(
-			...merged.unchanged.map((entry) => ({ ...entry, index: entry.index + statements.length })),
-		);
-		statements.push(...merged.statements);
+		if (!Array.isArray(response.statements)) {
+			return {
+				ok: false,
+				error:
+					"The server did not return marked statements. It may not support aiExtractEntitiesOnly yet; use extractEntitiesOnly instead.",
+			};
+		}
+		addEntityForms(forms, response.synonyms);
+		if (ownStatements) {
+			const taken = takeMarkedStatements(batch, response);
+			unchanged.push(
+				...taken.unchanged.map((entry) => ({ ...entry, index: entry.index + statements.length })),
+			);
+			statements.push(...taken.statements);
+		} else {
+			// The app split the text itself: its statements are the result.
+			const marked = response.statements.filter(
+				(statement): statement is string => typeof statement === "string",
+			);
+			unchanged.push(
+				...(response.entityMarking?.unchanged ?? []).map((entry) => ({
+					...entry,
+					index: entry.index + statements.length,
+				})),
+			);
+			statements.push(...marked);
+		}
 	}
 	await progress.report(batches.length, "Entities marked");
 
@@ -285,19 +316,34 @@ export async function aiMarkedEntitiesPayload(
 				"The AI model marked no entities in these statements. Try again, choose another model, or use extractEntitiesOnly.",
 		};
 	}
+	const payload = prepareStatementsPayload(
+		statements,
+		ownStatements ? input.categories : undefined,
+		"wikilinksOnly",
+		ownStatements ? input.timestamps : undefined,
+		options.categoriesAsNodes === true,
+	) as WikilinksPayload & { text: string };
+	const mergedForms = Object.keys(forms).length;
 	return {
 		ok: true,
-		payload: prepareStatementsPayload(
-			statements,
-			input.categories,
-			"wikilinksOnly",
-			input.timestamps,
-			options.categoriesAsNodes === true,
-		) as WikilinksPayload & { text: string },
+		// The forms become the synonyms of the graph, which the API applies
+		// when it builds the nodes. Like every context setting they are stored
+		// when the graph is created; the API takes the list as JSON.
+		payload:
+			mergedForms > 0
+				? {
+						...payload,
+						contextSettings: {
+							...payload.contextSettings,
+							synonyms: JSON.stringify(forms),
+						},
+					}
+				: payload,
 		entityMarking: {
 			statements: statements.length,
 			marked: statements.length - unchanged.length,
 			unchanged,
+			mergedForms,
 		},
 	};
 }
