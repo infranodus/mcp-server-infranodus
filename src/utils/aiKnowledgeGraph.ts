@@ -132,13 +132,31 @@ export interface EntityMarking {
 	marked: number;
 	/** Statements stored as the caller sent them, with the reason (index from 0). */
 	unchanged: { index: number; reason: string }[];
+	/** Forms of an entity (plural, a case) that share the node of its dictionary form. */
+	mergedForms: number;
 }
 
 interface EntityMarkupResponse {
 	statements?: unknown;
 	entityMarking?: { unchanged?: { index: number; reason: string }[] };
+	/** A form of an entity as written, to the node of its dictionary form. */
+	synonyms?: unknown;
 	error?: unknown;
 	errorCode?: string;
+}
+
+/**
+ * The app's pairs of an entity form and the node of its dictionary form
+ * ("москве" to "[[москва]]"), added to those of the earlier batches. The
+ * first replacement of a word is kept.
+ */
+export function addEntityForms(forms: Record<string, string>, synonyms: unknown): void {
+	if (!synonyms || typeof synonyms !== "object" || Array.isArray(synonyms)) return;
+	for (const [word, replacement] of Object.entries(synonyms)) {
+		if (typeof replacement === "string" && replacement && !(word in forms)) {
+			forms[word] = replacement;
+		}
+	}
 }
 
 /** Statements in batches of about chunkSize characters, one request each. */
@@ -223,6 +241,7 @@ export async function aiMarkedEntitiesPayload(
 	const progress = new ProgressReporter(context ?? {}, batches.length);
 	const statements: string[] = [];
 	const unchanged: EntityMarking["unchanged"] = [];
+	const forms: Record<string, string> = {};
 	for (const [index, batch] of batches.entries()) {
 		await progress.report(
 			index,
@@ -267,6 +286,7 @@ export async function aiMarkedEntitiesPayload(
 					"The server did not return marked statements. It may not support aiExtractEntitiesOnly yet; use extractEntitiesOnly instead.",
 			};
 		}
+		addEntityForms(forms, response.synonyms);
 		if (ownStatements) {
 			const taken = takeMarkedStatements(batch, response);
 			unchanged.push(
@@ -296,19 +316,34 @@ export async function aiMarkedEntitiesPayload(
 				"The AI model marked no entities in these statements. Try again, choose another model, or use extractEntitiesOnly.",
 		};
 	}
+	const payload = prepareStatementsPayload(
+		statements,
+		ownStatements ? input.categories : undefined,
+		"wikilinksOnly",
+		ownStatements ? input.timestamps : undefined,
+		options.categoriesAsNodes === true,
+	) as WikilinksPayload & { text: string };
+	const mergedForms = Object.keys(forms).length;
 	return {
 		ok: true,
-		payload: prepareStatementsPayload(
-			statements,
-			ownStatements ? input.categories : undefined,
-			"wikilinksOnly",
-			ownStatements ? input.timestamps : undefined,
-			options.categoriesAsNodes === true,
-		) as WikilinksPayload & { text: string },
+		// The forms become the synonyms of the graph, which the API applies
+		// when it builds the nodes. Like every context setting they are stored
+		// when the graph is created; the API takes the list as JSON.
+		payload:
+			mergedForms > 0
+				? {
+						...payload,
+						contextSettings: {
+							...payload.contextSettings,
+							synonyms: JSON.stringify(forms),
+						},
+					}
+				: payload,
 		entityMarking: {
 			statements: statements.length,
 			marked: statements.length - unchanged.length,
 			unchanged,
+			mergedForms,
 		},
 	};
 }

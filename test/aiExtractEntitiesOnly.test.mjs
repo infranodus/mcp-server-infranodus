@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { runWithConfig } from "../dist/api/config-store.js";
 import { generateKnowledgeGraphTool } from "../dist/tools/generateKnowledgeGraph.js";
 import { createKnowledgeGraphTool } from "../dist/tools/createKnowledgeGraph.js";
-import { takeMarkedStatements } from "../dist/utils/aiKnowledgeGraph.js";
+import { takeMarkedStatements, addEntityForms } from "../dist/utils/aiKnowledgeGraph.js";
 import { GenerateGraphSchema, CreateGraphSchema } from "../dist/schemas/index.js";
 
 const WIKILINKS_ONLY = {
@@ -78,7 +78,52 @@ describe("takeMarkedStatements", () => {
 	});
 });
 
+describe("addEntityForms", () => {
+	test("keeps the first replacement of a word and ignores what is not a pair", () => {
+		const forms = {};
+		addEntityForms(forms, { москве: "[[москва]]" });
+		addEntityForms(forms, { москве: "[[москов]]", interviews: "[[interview]]", bad: 1 });
+		addEntityForms(forms, ["x"]);
+		addEntityForms(forms, undefined);
+		assert.deepEqual(forms, { москве: "[[москва]]", interviews: "[[interview]]" });
+	});
+});
+
 describe("create_knowledge_graph with aiExtractEntitiesOnly", () => {
+	test("saves the forms of an entity as the synonyms of the graph", async () => {
+		const { calls, output } = await run(
+			createKnowledgeGraphTool,
+			CreateGraphSchema,
+			{
+				graphName: "forms",
+				statements: ["We ran interviews in Москве.", "One interview was in Москва."],
+				modifyAnalyzedText: "aiExtractEntitiesOnly",
+				context: "test",
+			},
+			{
+				statements: ["We ran [[interviews]] in [[Москве]].", "One [[interview]] was in [[Москва]]."],
+				synonyms: { interviews: "[[interview]]", москве: "[[москва]]" },
+			},
+		);
+		const [graph] = graphCalls(calls);
+		assert.deepEqual(graph.body.contextSettings, {
+			...WIKILINKS_ONLY,
+			synonyms: JSON.stringify({ interviews: "[[interview]]", москве: "[[москва]]" }),
+		});
+		assert.equal(output.entityMarking.mergedForms, 2);
+	});
+
+	test("sends no synonyms when the app found no forms", async () => {
+		const { calls, output } = await run(
+			createKnowledgeGraphTool,
+			CreateGraphSchema,
+			{ graphName: "forms", statements: STATEMENTS, modifyAnalyzedText: "aiExtractEntitiesOnly", context: "test" },
+			{ statements: MARKED, synonyms: {} },
+		);
+		assert.deepEqual(graphCalls(calls)[0].body.contextSettings, WIKILINKS_ONLY);
+		assert.equal(output.entityMarking.mergedForms, 0);
+	});
+
 	test("keeps the statements with their categories and timestamps, marked by the app", async () => {
 		const { result, calls, output } = await run(
 			createKnowledgeGraphTool,
@@ -116,6 +161,7 @@ describe("create_knowledge_graph with aiExtractEntitiesOnly", () => {
 			statements: 3,
 			marked: 2,
 			unchanged: [{ index: 2, reason: "no entity marked" }],
+			mergedForms: 0,
 		});
 	});
 
