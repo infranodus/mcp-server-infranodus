@@ -159,7 +159,13 @@ export const addMemoryTool = {
 				content: [
 					{
 						type: "text" as const,
-						text: JSON.stringify(structuredOutput, null, 2),
+						text: JSON.stringify(
+							input.splitStatements
+								? { ...structuredOutput, splitStatements: input.splitStatements }
+								: structuredOutput,
+							null,
+							2,
+						),
 					},
 				],
 			};

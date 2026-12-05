@@ -165,9 +165,13 @@ export const createKnowledgeGraphTool = {
 					{
 						type: "text" as const,
 						text: JSON.stringify(
-							entityMarking
-								? { ...structuredOutput, entityMarking }
-								: structuredOutput,
+							{
+								...structuredOutput,
+								...(!aiKnowledgeGraph && input.splitStatements
+									? { splitStatements: input.splitStatements }
+									: {}),
+								...(entityMarking ? { entityMarking } : {}),
+							},
 							null,
 							2,
 						),

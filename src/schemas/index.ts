@@ -91,7 +91,7 @@ const statementsField = z
 	.min(1)
 	.optional()
 	.describe(
-		"Alternative to `text`: already-separated statements, each one unit of analysis (the role a line plays in `text`). Use only for short discrete items — notes, records, memory entries, survey answers, relations — especially when they carry `categories` or `timestamps`. For prose or long content use text/url instead, which is split on new lines anyway.",
+		"Alternative to `text`: already-separated statements, each one unit of analysis (the role a line plays in `text`). Use only for short discrete items — notes, records, memory entries, survey answers, relations — especially when they carry `categories` or `timestamps`. For prose or long content use text/url instead, which is split on new lines anyway. Keep each statement on one line and under 1000 characters: a longer one, or one with a line break, is stored as several statements (the tools that save a graph report this as `splitStatements`).",
 	);
 
 const categoriesField = z
