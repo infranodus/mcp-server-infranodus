@@ -1,16 +1,13 @@
 // modifyAnalyzedText 'aiExtractEntitiesOnly' on generate/create_knowledge_graph:
-// the caller's statements are kept and an AI model only marks the entities.
-// Driven through the real handlers with an intercepted fetch (no network).
+// the caller's statements are kept and the app's 'entity markup' query type
+// marks the entities. Driven through the real handlers with an intercepted
+// fetch (no network).
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { runWithConfig } from "../dist/api/config-store.js";
 import { generateKnowledgeGraphTool } from "../dist/tools/generateKnowledgeGraph.js";
 import { createKnowledgeGraphTool } from "../dist/tools/createKnowledgeGraph.js";
-import {
-	MARK_ENTITIES_INSTRUCTIONS,
-	mergeMarkedStatements,
-	numberStatements,
-} from "../dist/utils/aiKnowledgeGraph.js";
+import { takeMarkedStatements, addEntityForms } from "../dist/utils/aiKnowledgeGraph.js";
 import { GenerateGraphSchema, CreateGraphSchema } from "../dist/schemas/index.js";
 
 const WIKILINKS_ONLY = {
@@ -26,23 +23,25 @@ const STATEMENTS = [
 	"Staging runs on Hetzner.",
 	"Nothing to see here.",
 ];
+const MARKED = [
+	"The [[coupon]] is offered in the [[cancel dialog]].",
+	"[[Staging]] runs on [[Hetzner]].",
+	"Nothing to see here.",
+];
 
 function fakeResponse(json) {
 	return { ok: true, status: 200, json: async () => json, text: async () => JSON.stringify(json) };
 }
 
-async function run(tool, schema, params, answers) {
+// `answer` is the app's reply to each /aiAdvice call, or a function of its body.
+async function run(tool, schema, params, answer) {
 	const originalFetch = globalThis.fetch;
 	const calls = [];
-	let aiCall = 0;
 	globalThis.fetch = async (url, init) => {
 		const entry = { url: String(url), body: init?.body ? JSON.parse(init.body) : undefined };
 		calls.push(entry);
 		if (entry.url.includes("/aiAdvice")) {
-			const answer = answers[Math.min(aiCall++, answers.length - 1)];
-			return fakeResponse(
-				answer.error ? { error: answer.error } : { choices: [{ message: { content: answer } }] },
-			);
+			return fakeResponse(typeof answer === "function" ? answer(entry.body) : answer);
 		}
 		if (entry.url.includes("/graphAndStatements")) return fakeResponse(GRAPH);
 		throw new Error(`unexpected request: ${entry.url}`);
@@ -59,54 +58,73 @@ async function run(tool, schema, params, answers) {
 const aiCalls = (calls) => calls.filter((c) => c.url.includes("/aiAdvice"));
 const graphCalls = (calls) => calls.filter((c) => c.url.includes("/graphAndStatements"));
 
-describe("mergeMarkedStatements", () => {
-	test("takes a line only when it is the statement plus brackets", () => {
-		const { statements, unchanged } = mergeMarkedStatements(STATEMENTS, [
-			"```",
-			"1| The [[coupon]] is offered in the [[cancel dialog]].",
-			"2| Staging runs on [[Hetzner]] in Germany.",
-			"3| Nothing to see here.",
-			"4| An invented [[statement]].",
-			"```",
-		]);
-		assert.deepEqual(statements, [
-			"The [[coupon]] is offered in the [[cancel dialog]].",
-			STATEMENTS[1],
-			STATEMENTS[2],
-		]);
+describe("takeMarkedStatements", () => {
+	test("takes a statement only when it is the caller's own plus brackets", () => {
+		const { statements, unchanged } = takeMarkedStatements(STATEMENTS, {
+			statements: [MARKED[0], "Staging runs on [[Hetzner]] in Germany.", MARKED[2]],
+			entityMarking: { unchanged: [{ index: 2, reason: "not returned by the model" }] },
+		});
+		assert.deepEqual(statements, [MARKED[0], STATEMENTS[1], STATEMENTS[2]]);
 		assert.deepEqual(unchanged, [
-			{ index: 1, reason: "the model changed the text" },
-			{ index: 2, reason: "no entity marked" },
+			{ index: 1, reason: "not returned as sent" },
+			{ index: 2, reason: "not returned by the model" },
 		]);
 	});
 
-	test("a line the model dropped, or returned twice, never moves the others", () => {
-		const { statements, unchanged } = mergeMarkedStatements(STATEMENTS, [
-			"2| Staging runs on [[Hetzner]].",
-			"2| [[Staging]] runs on Hetzner.",
-		]);
-		assert.deepEqual(statements, [STATEMENTS[0], "Staging runs on [[Hetzner]].", STATEMENTS[2]]);
-		assert.deepEqual(unchanged.map((u) => u.reason), ["not returned by the model", "not returned by the model"]);
+	test("a reply with another number of statements changes nothing", () => {
+		const { statements, unchanged } = takeMarkedStatements(STATEMENTS, { statements: MARKED.slice(0, 2) });
+		assert.deepEqual(statements, STATEMENTS);
+		assert.equal(unchanged.length, 3);
 	});
+});
 
-	test("brackets already in a statement are kept, and one that would pass 1000 characters stays as sent", () => {
-		const long = `${"word ".repeat(198)}Hetzner`; // 997 characters, 1001 with the brackets
-		const { statements, unchanged } = mergeMarkedStatements(
-			["[[Staging]] runs on Hetzner.", long],
-			["1| [[Staging]] runs on [[Hetzner]].", `2| ${long.replace("Hetzner", "[[Hetzner]]")}`],
-		);
-		assert.equal(statements[0], "[[Staging]] runs on [[Hetzner]].");
-		assert.equal(statements[1], long);
-		assert.match(unchanged[0].reason, /over 1000 characters/);
-	});
-
-	test("numberStatements puts each statement on one numbered line", () => {
-		assert.equal(numberStatements(["a\n b", "c"], 4), "5| a b\n6| c");
+describe("addEntityForms", () => {
+	test("keeps the first replacement of a word and ignores what is not a pair", () => {
+		const forms = {};
+		addEntityForms(forms, { москве: "[[москва]]" });
+		addEntityForms(forms, { москве: "[[москов]]", interviews: "[[interview]]", bad: 1 });
+		addEntityForms(forms, ["x"]);
+		addEntityForms(forms, undefined);
+		assert.deepEqual(forms, { москве: "[[москва]]", interviews: "[[interview]]" });
 	});
 });
 
 describe("create_knowledge_graph with aiExtractEntitiesOnly", () => {
-	test("keeps the statements with their categories and timestamps, marked by the AI", async () => {
+	test("saves the forms of an entity as the synonyms of the graph", async () => {
+		const { calls, output } = await run(
+			createKnowledgeGraphTool,
+			CreateGraphSchema,
+			{
+				graphName: "forms",
+				statements: ["We ran interviews in Москве.", "One interview was in Москва."],
+				modifyAnalyzedText: "aiExtractEntitiesOnly",
+				context: "test",
+			},
+			{
+				statements: ["We ran [[interviews]] in [[Москве]].", "One [[interview]] was in [[Москва]]."],
+				synonyms: { interviews: "[[interview]]", москве: "[[москва]]" },
+			},
+		);
+		const [graph] = graphCalls(calls);
+		assert.deepEqual(graph.body.contextSettings, {
+			...WIKILINKS_ONLY,
+			synonyms: JSON.stringify({ interviews: "[[interview]]", москве: "[[москва]]" }),
+		});
+		assert.equal(output.entityMarking.mergedForms, 2);
+	});
+
+	test("sends no synonyms when the app found no forms", async () => {
+		const { calls, output } = await run(
+			createKnowledgeGraphTool,
+			CreateGraphSchema,
+			{ graphName: "forms", statements: STATEMENTS, modifyAnalyzedText: "aiExtractEntitiesOnly", context: "test" },
+			{ statements: MARKED, synonyms: {} },
+		);
+		assert.deepEqual(graphCalls(calls)[0].body.contextSettings, WIKILINKS_ONLY);
+		assert.equal(output.entityMarking.mergedForms, 0);
+	});
+
+	test("keeps the statements with their categories and timestamps, marked by the app", async () => {
 		const { result, calls, output } = await run(
 			createKnowledgeGraphTool,
 			CreateGraphSchema,
@@ -119,23 +137,21 @@ describe("create_knowledge_graph with aiExtractEntitiesOnly", () => {
 				instructions: " product features ",
 				context: "test",
 			},
-			["1| The [[coupon]] is offered in the [[cancel dialog]].\n2| [[Staging]] runs on [[Hetzner]].\n3| Nothing to see here."],
+			{ statements: MARKED, entityMarking: { unchanged: [{ index: 2, reason: "no entity marked" }] } },
 		);
 		assert.equal(result.isError, undefined);
 
 		const [ai] = aiCalls(calls);
-		assert.equal(ai.body.aiQueryType, "entity graph");
+		assert.equal(ai.body.aiQueryType, "entity markup");
 		assert.equal(ai.body.saveToGraphAndRedirect, false);
-		assert.equal(ai.body.systemPrompt, `${MARK_ENTITIES_INSTRUCTIONS}\n\nWhich entities to mark: product features`);
-		assert.equal(ai.body.prompt[0].content, numberStatements(STATEMENTS));
+		assert.deepEqual(ai.body.statements, STATEMENTS);
+		assert.equal(ai.body.prompt, undefined);
+		assert.equal(ai.body.systemPrompt, "product features");
+		assert.equal(ai.body.modelToUse, "claude-opus-5-5");
 
 		const [graph] = graphCalls(calls);
 		assert.equal(new URL(graph.url).searchParams.get("doNotSave"), "false");
-		assert.deepEqual(graph.body.statements, [
-			"The [[coupon]] is offered in the [[cancel dialog]].",
-			"[[Staging]] runs on [[Hetzner]].",
-			"Nothing to see here.",
-		]);
+		assert.deepEqual(graph.body.statements, MARKED);
 		assert.deepEqual(graph.body.categories, [["billing"], ["infrastructure"], []]);
 		assert.deepEqual(graph.body.timestamps, ["2026-11-28", "2026-11-11", ""]);
 		assert.deepEqual(graph.body.contextSettings, WIKILINKS_ONLY);
@@ -145,16 +161,22 @@ describe("create_knowledge_graph with aiExtractEntitiesOnly", () => {
 			statements: 3,
 			marked: 2,
 			unchanged: [{ index: 2, reason: "no entity marked" }],
+			mergedForms: 0,
 		});
 	});
 
-	test("an AI error or an answer without any entity saves nothing", async () => {
-		for (const answers of [[{ error: "quota" }], ["1| The coupon is offered in the cancel dialog."]]) {
+	test("an AI error, no entity at all, or a server without the query type saves nothing", async () => {
+		const answers = [
+			{ error: "quota" },
+			{ error: "The AI model marked no entities in your text.", errorCode: "no_entities" },
+			{ choices: [{ message: { content: "some text" } }] },
+		];
+		for (const answer of answers) {
 			const { result, calls } = await run(
 				createKnowledgeGraphTool,
 				CreateGraphSchema,
 				{ graphName: "chats", statements: STATEMENTS.slice(0, 1), modifyAnalyzedText: "aiExtractEntitiesOnly", context: "test" },
-				answers,
+				answer,
 			);
 			assert.equal(result.isError, true);
 			assert.equal(graphCalls(calls).length, 0);
@@ -163,51 +185,45 @@ describe("create_knowledge_graph with aiExtractEntitiesOnly", () => {
 });
 
 describe("generate_knowledge_graph with aiExtractEntitiesOnly", () => {
-	test("a text is marked line by line and nothing is saved", async () => {
+	test("a text is sent as text, and the statements the app made of it are the result", async () => {
 		const { calls, output } = await run(
 			generateKnowledgeGraphTool,
 			GenerateGraphSchema,
 			{ text: "Staging runs on Hetzner.\n\nThe coupon is in the cancel dialog.", modifyAnalyzedText: "aiExtractEntitiesOnly", context: "test" },
-			["1| [[Staging]] runs on [[Hetzner]].\n2| The [[coupon]] is in the [[cancel dialog]]."],
+			{
+				statements: ["[[Staging]] runs on [[Hetzner]].", "The [[coupon]] is in the", "[[cancel dialog]]."],
+				entityMarking: { unchanged: [] },
+			},
 		);
 		const [ai] = aiCalls(calls);
-		assert.equal(ai.body.systemPrompt, MARK_ENTITIES_INSTRUCTIONS);
-		assert.equal(ai.body.modelToUse, "claude-opus-5-5");
+		assert.deepEqual(ai.body.prompt, [
+			{ role: "user", content: "Staging runs on Hetzner.\nThe coupon is in the cancel dialog." },
+		]);
+		assert.equal(ai.body.statements, undefined);
+		assert.equal("systemPrompt" in ai.body, false);
 		const [graph] = graphCalls(calls);
 		assert.equal(new URL(graph.url).searchParams.get("doNotSave"), "true");
-		assert.deepEqual(graph.body.statements, [
-			"[[Staging]] runs on [[Hetzner]].",
-			"The [[coupon]] is in the [[cancel dialog]].",
-		]);
-		assert.equal(output.entityMarking.marked, 2);
+		assert.equal(graph.body.statements.length, 3);
+		assert.equal(output.entityMarking.marked, 3);
 	});
 
-	test("many statements go in several calls, each numbered from 1, and keep their order", async () => {
-		const statements = Array.from({ length: 30 }, (_, i) => `Item ${i} is about Hetzner. ${"x".repeat(700)}`);
-		const mark = (batch) => batch.map((s, i) => `${i + 1}| ${s.replace("Hetzner", "[[Hetzner]]")}`).join("\n");
-		const originalFetch = globalThis.fetch;
-		const calls = [];
-		globalThis.fetch = async (url, init) => {
-			const body = init?.body ? JSON.parse(init.body) : undefined;
-			calls.push({ url: String(url), body });
-			if (String(url).includes("/aiAdvice")) {
-				const sent = body.prompt[0].content.split("\n").map((line) => line.replace(/^\d+\| /, ""));
-				return fakeResponse({ choices: [{ message: { content: mark(sent) } }] });
-			}
-			return fakeResponse(GRAPH);
-		};
-		try {
-			await runWithConfig({ apiBase: "https://api.test", apiKey: "k" }, () =>
-				generateKnowledgeGraphTool.handler(
-					GenerateGraphSchema.parse({ statements, modifyAnalyzedText: "aiExtractEntitiesOnly", context: "test" }),
-				),
-			);
-		} finally {
-			globalThis.fetch = originalFetch;
-		}
-		assert.ok(aiCalls(calls).length > 1, "more than one AI call");
-		for (const ai of aiCalls(calls)) assert.match(ai.body.prompt[0].content, /^1\| /);
+	test("many statements go in several requests, keep their order, and a part without entities is kept", async () => {
+		const statements = Array.from({ length: 30 }, (_, i) =>
+			i < 17 ? `Item ${i} is about Hetzner. ${"x".repeat(700)}` : `Item ${i} is plain. ${"x".repeat(700)}`,
+		);
+		const { calls, output } = await run(
+			generateKnowledgeGraphTool,
+			GenerateGraphSchema,
+			{ statements, modifyAnalyzedText: "aiExtractEntitiesOnly", context: "test" },
+			(body) =>
+				body.statements.some((s) => s.includes("Hetzner"))
+					? { statements: body.statements.map((s) => s.replace("Hetzner", "[[Hetzner]]")), entityMarking: { unchanged: [] } }
+					: { error: "The AI model marked no entities in your text.", errorCode: "no_entities" },
+		);
+		assert.equal(aiCalls(calls).length, 2);
 		const [graph] = graphCalls(calls);
 		assert.deepEqual(graph.body.statements, statements.map((s) => s.replace("Hetzner", "[[Hetzner]]")));
+		assert.equal(output.entityMarking.marked, 17);
+		assert.equal(output.entityMarking.unchanged[0].index, 17);
 	});
 });
