@@ -175,7 +175,7 @@ InfraNodus MCP Server enables LLM workflows and AI assistants to analyze text us
     - For "remember this", "save this to memory", or ideas, plans, and decisions worth keeping
     - With `graphName`: writes immediately to that graph, no opt-in, no dry run; reuse the name to append
     - With `scope` instead: `topic` (+ `topic`, graph `memory-<topic>`) for an outside subject, client or case, or `personal` (graph `personal-<user>`) for your own preferences and setup. These must be enabled once with `enable_memory`, and each batch is a dry run until approved, like project learnings
-    - Mark entities with [[wikilinks]] (at least two per statement); pass categories and timestamps for later filtering
+    - Mark every important entity a statement names with [[wikilinks]] (usually 2-4 per statement, at least two); pass categories and timestamps for later filtering
 
 28. **memory_get_relations** (Recall from InfraNodus Memory)
     - Recall what was previously saved to memory about a concept or entity
@@ -628,8 +628,8 @@ Analyzes text and generates a knowledge graph.
 - `categoriesAsNodes` (boolean, default false): Show category labels as `[[label]]` nodes. Only for large knowledge bases and Obsidian vaults where the connections between pages matter; otherwise the labels stay metadata
 - `wikilinksMode` (string): How `[[wikilinks]]` become nodes — "default", "wikilinksOnly", "obsidianStyle", "parentAndConcepts", or "plainText"
 - `includeStatements` (boolean): Include original statements in response
-- `modifyAnalyzedText` (string): How nodes are made — "none" (words), "detectEntities" (an algorithm marks names, mixed with words), "extractEntitiesOnly" (only the names an algorithm finds; for plain text without `[[wikilinks]]`), or "aiKnowledgeGraph" (an AI model writes `[[entity]]` statements about a topic or a text, and only those entities become nodes; slower, uses AI credits). Text already written as `[[entity]]` statements goes in with `wikilinksMode: "wikilinksOnly"`
-- `modelToUse` (string), `instructions` (string): Only with "aiKnowledgeGraph" — the AI model, and the user's own instructions (which entities, scope); they cannot change the output format
+- `modifyAnalyzedText` (string): How nodes are made — "none" (words), "detectEntities" (an algorithm marks names, mixed with words), "extractEntitiesOnly" (only the names an algorithm finds; for plain text without `[[wikilinks]]`), "aiExtractEntitiesOnly" (your statements are kept with their categories and timestamps, and an AI model marks the `[[entities]]` in them, including names specific to your content; uses AI credits), or "aiKnowledgeGraph" (an AI model writes `[[entity]]` statements about a topic or a text, and only those entities become nodes; slower, uses AI credits). Text already written as `[[entity]]` statements goes in with `wikilinksMode: "wikilinksOnly"`
+- `modelToUse` (string), `instructions` (string): Only with "aiKnowledgeGraph" or "aiExtractEntitiesOnly" — the AI model, and the user's own instructions (which entities, scope); they cannot change the output format
 
 ### analyze_existing_graph_by_name
 
