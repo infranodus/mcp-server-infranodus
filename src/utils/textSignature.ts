@@ -582,7 +582,7 @@ export interface AiLikeness {
 
 const CAVEATS = [
 	"This is a stylistic tendency read from rhythm and structure, not a detection result; never treat it as proof of authorship.",
-	"The thresholds are heuristics and are calibrated for the default concept cap; with a different cap the estimate is less reliable. The radial-persistence exponent falls with text length, so long texts lean towards the AI side on it: compare a text only with texts of similar length. Editing changes the signature, so the estimate describes the text as it stands.",
+	"The thresholds are heuristics. The radial-persistence exponent falls with text length, so long texts lean towards the AI side on it: compare a text only with texts of similar length. Editing changes the signature, so the estimate describes the text as it stands.",
 	"Even pacing is also typical of human technical, legal, and non-native writing; uneven pacing can be prompted or paraphrased into generated text.",
 	"Under about 30 sentences or 128 path steps the rhythm measures are noisy and the verdict should be read as inconclusive.",
 ];
