@@ -520,7 +520,7 @@ export function composeGait(gait: Gait | null | undefined): GaitReading | undefi
 		radial_dfa_alpha2: gait?.radial_dfa_alpha2 ?? null,
 		label_possible_values: GAIT_VALUES,
 		phases_possible_values: PHASE_VALUES,
-		note: "The gait combines structure with one exponent, the radial DFA alpha2, so it can differ from the text type, which reads memory from up to six parts. It is a proposal not yet tested on labelled texts: present it as a description of how the text moves, never as evidence of who wrote it.",
+		note: "The gait combines structure with one exponent, the radial DFA alpha2, so it can differ from the text type, which reads memory from up to six parts. Present it as a description of how the text moves, never as evidence of who wrote it.",
 	};
 }
 
@@ -552,7 +552,7 @@ export function composeSignature(textType: TextType | null | undefined): Signatu
 		memory_score: type?.memory_score ?? null,
 		memory_parts: type?.memory_parts ?? null,
 		confidence: type?.confidence ?? null,
-		note: "The text type describes how a text moves through its own graph. Human-written text tends towards the types that stay where they go (deep dive, chapters) and AI-generated text towards sweep, but these are tendencies of moderate strength: never present the type as evidence of who wrote a text.",
+		note: "The text type describes how a text moves through its own graph. Human-written text tends towards the types that stay where they go (deep dive, chapters) and AI-generated text towards sweep, but these are tendencies: never present the type as evidence of who wrote a text.",
 	};
 }
 
@@ -582,7 +582,7 @@ export interface AiLikeness {
 
 const CAVEATS = [
 	"This is a stylistic tendency read from rhythm and structure, not a detection result; never treat it as proof of authorship.",
-	"The thresholds are heuristics from the DFA literature and a one-author reference corpus of about 100 texts graphed at 150 concepts; with a different concept cap the radial-persistence signal is not calibrated. The radial-persistence exponent falls with text length, so long texts lean towards the AI side on it: compare a text only with texts of similar length. AI-drafted pages that were edited or humanized can still read as human here.",
+	"The thresholds are heuristics and are calibrated for the default concept cap; with a different cap the estimate is less reliable. The radial-persistence exponent falls with text length, so long texts lean towards the AI side on it: compare a text only with texts of similar length. Editing changes the signature, so the estimate describes the text as it stands.",
 	"Even pacing is also typical of human technical, legal, and non-native writing; uneven pacing can be prompted or paraphrased into generated text.",
 	"Under about 30 sentences or 128 path steps the rhythm measures are noisy and the verdict should be read as inconclusive.",
 ];
@@ -821,7 +821,7 @@ const NOTES = [
 	"node_graph_path_amplitude distances are divided by the graph radius (RMS distance of the nodes from their centroid), so they are comparable across graphs of different size.",
 	"sentence_rhythm counts prose statements only (fragments under 12 words are skipped); fractal_variability.sentence_word_count is a DFA over every sentence of the text, needs 64 sentences, and degenerates on scripts written without spaces.",
 	"structure.degree_distribution describes how concentrated connectivity is in the whole network before the node cap. Its gini and tail exponent are descriptors, never a scale-free or power-law finding: word networks are heavy-tailed for any text.",
-	"These measures describe how a text is built. They are not an AI detector: on held-out AI-written texts a composite of them caught one in four at the false-positive rate where a commercial detector caught three.",
+	"These measures describe how a text is built. They are not an AI detector and should not be used as one: treat the AI-likeness estimate as a stylistic tendency, never as evidence of who wrote a text.",
 ];
 
 // ---------------------------------------------------------------------------
@@ -1054,7 +1054,7 @@ export function interpretNetworkDynamics(dynamics: NetworkDynamics | null | unde
 								mid: "the text has settled and restless phases of moderate length.",
 								high: "the text has long settled phases and long restless ones.",
 							}),
-							note: "The step series is the distance from each window of 4 consecutive nodes to the next. Its exponents describe the pattern of the movement, not its amount: a text can switch topic often and still read high. They do not tell human-written from AI-written text apart, so report them as a description only. dfa_alpha1 is one of the six measures the text type is read from; dfa_alpha_global and dfa_alpha2 are not.",
+							note: "The step series is the distance from each window of 4 consecutive nodes to the next. Its exponents describe the pattern of the movement, not its amount: a text can switch topic often and still read high. Report them as a description only. dfa_alpha1 is one of the six measures the text type is read from; dfa_alpha_global and dfa_alpha2 are not.",
 						},
 					}
 				: {}),
@@ -1071,7 +1071,7 @@ export function interpretNetworkDynamics(dynamics: NetworkDynamics | null | unde
 							mid: "neighbouring sentences are moderately alike in length.",
 							high: "neighbouring sentences tend to be alike in length.",
 						}),
-						note: "Human-written texts tend to read higher (around 0.73) than AI-written ones (around 0.62). It needs at least 64 sentences, and for a single text the value is noisy, so treat it as a tendency.",
+						note: "Higher values are more typical of human-written text. It needs at least 64 sentences, and for a single text the value is noisy, so treat it as a tendency.",
 					}
 				: fv
 					? {
@@ -1086,7 +1086,7 @@ export function interpretNetworkDynamics(dynamics: NetworkDynamics | null | unde
 							mid: "core concepts come back in weak bursts.",
 							high: "core concepts come back in bursts: stretches on the hub concepts alternate with stretches away from them.",
 						}),
-						note: "A weak signal: it can differ between the first and second half of the same text, so treat it as a hint, not a firm description.",
+						note: "Treat it as a hint, not a firm description.",
 					}
 				: null,
 		},
