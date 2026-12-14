@@ -175,3 +175,20 @@ test("no tool offers proxy, stealth or challenge-solving fetching", async () => 
 		}
 	}
 });
+
+test("every modelToUse says InfraNodus calls the model through its provider", async () => {
+	const tools = Object.values(await import("../dist/tools/index.js")).filter(
+		(t) => t && t.name && t.definition,
+	);
+	let checked = 0;
+	for (const tool of tools) {
+		const field = tool.definition.inputSchema?.modelToUse;
+		if (!field) continue;
+		checked++;
+		assert.match(field.description, /InfraNodus calls the model through its provider's API: Anthropic \(claude-\*\), OpenAI \(gpt-\*\), Google \(gemini-\*\) or xAI \(grok-\*\)/, tool.name);
+		if (tool.name !== "generate_research_questions") {
+			assert.doesNotMatch(field.description, /generating research questions/, tool.name);
+		}
+	}
+	assert.ok(checked >= 13, `checked ${checked} tools`);
+});
