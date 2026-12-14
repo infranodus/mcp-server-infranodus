@@ -29,6 +29,18 @@ The model is chosen with the `modelToUse` parameter. The models are run by their
 
 No extra API keys are needed; the calls are made by InfraNodus under its own accounts with these providers. InfraNodus never uses your data to train models (see the [InfraNodus terms](https://infranodus.com/terms-conditions)).
 
+### What the tools can change in your account and send elsewhere
+
+Most tools only read: they analyze the text, URLs or graphs you give them and return the result without saving anything. The tools below change data or send it somewhere, in plain words:
+
+- **Delete** (irreversible): `delete_statements` removes statements from one of your graphs, and `delete_graph` deletes a whole graph. Both only reach graphs in your own account, are a dry run by default, and delete only when called again with `confirm: true` after you agree.
+- **Edit**: `update_statements` changes the text, tags or date of statements in one of your graphs. Irreversible once confirmed; a dry run by default, like the delete tools.
+- **Create and save**: `create_knowledge_graph`, `memory_add_relations`, `generate_ontology_graph` (saves by default; `saveGraph: false` to only return it), `analyze_llm_results` with `saveGraph: true`, `optimize_knowledge_base` with `saveAs`, and `enable_memory` / `enable_project_learnings` / `add_project_learnings` create graphs or add statements to graphs in your InfraNodus account. Kept memory and learnings must be enabled by you first, and their writes are shown to you before they are saved.
+- **Send to InfraNodus**: every tool sends its input to the InfraNodus API, which does the analysis. `submit_workflow_feedback` sends a short report on how a workflow went to the InfraNodus team (automatically on `/mcp`, only when you ask on `/claude`, not offered on `/openai`; see tool 39 below).
+- **Send to third parties**: the AI tools send text to the AI model you choose (Anthropic, OpenAI, Google or xAI; see above). The search tools run Google, YouTube or AI-model queries through InfraNodus, and tools given a URL have InfraNodus fetch that page.
+
+No tool publishes or shares a graph, makes it public, changes who can access it, sends email or messages to other people, or makes payments. The AI and search tools use the AI and API quota of your InfraNodus plan.
+
 ## Features
 
 ### You Can Use It To
