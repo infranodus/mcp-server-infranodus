@@ -12,6 +12,23 @@ InfraNodus MCP Server enables LLM workflows and AI assistants to analyze text us
 
 ![InfraNodus MCP Server](https://infranodus.com/images/front/infranodus-overview.jpg)
 
+### Which parts are written by another AI model
+
+The graph analysis itself (topics, clusters, content gaps, statistics) is computed by InfraNodus with network science algorithms, not by an AI model. Some tools also write text with an AI model: InfraNodus sends the relevant text or graph summary, and your request, to a third-party model, and that model writes that part of the answer. These are:
+
+- `generate_research_questions`, `generate_research_ideas`, `generate_responses_from_graph`, `develop_conceptual_bridges`, `develop_latent_topics`, `develop_text_tool`, `optimize_text_structure`, `optimize_reasoning`, `optimize_knowledge_base` (the suggestions they write)
+- `generate_ontology_graph`, `analyze_llm_results`, and `generate_knowledge_graph` / `create_knowledge_graph` with `modifyAnalyzedText: "aiKnowledgeGraph"` or `"aiExtractEntitiesOnly"` (the AI writes or marks the statements)
+- the AI summaries of topical clusters (for example in `generate_topical_clusters`)
+
+The model is chosen with the `modelToUse` parameter. The models are run by their providers, which InfraNodus calls through their own APIs:
+
+- Anthropic (Claude models, e.g. `claude-opus-5-5`, the default of the graph-generating tools)
+- OpenAI (GPT models, e.g. `gpt-6.1-terra`, the default of the text-writing tools)
+- Google (Gemini models)
+- xAI (Grok models)
+
+No extra API keys are needed; the calls are made by InfraNodus under its own accounts with these providers. InfraNodus never uses your data to train models (see the [InfraNodus terms](https://infranodus.com/terms-conditions)).
+
 ## Features
 
 ### You Can Use It To
