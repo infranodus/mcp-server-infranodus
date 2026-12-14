@@ -40,6 +40,14 @@ const LEARNINGS_AT_END =
 const LEARNINGS_ON_REQUEST =
 	"Call it only when the user asks to save what was learned, once per request.";
 
+// /mcp tells the model to call get_project_learnings at the start of a task
+// in a project that has learnings; the directories reject an order to call
+// a tool, so there it says when the tool is useful instead.
+const LEARNINGS_GET_ORDER =
+	"Call it at the start of a task in a project that has learnings (called with no `project` it lists them; skip projects that are not listed), or when the user asks";
+const LEARNINGS_GET_USEFUL =
+	"Useful when working in a project that has learnings (called with no `project` it lists them; skip projects that are not listed) or when the user asks";
+
 const MEMORY_CONVERSATION_CLAUSE =
 	', or wants ideas, plans, or decisions from the conversation kept.';
 const MEMORY_ON_REQUEST_CLAUSE =
@@ -69,6 +77,14 @@ export function definitionForVariant(
 				description: definition.description.replace(
 					LEARNINGS_AT_END,
 					LEARNINGS_ON_REQUEST,
+				),
+			};
+		case "get_project_learnings":
+			return {
+				...definition,
+				description: definition.description.replace(
+					LEARNINGS_GET_ORDER,
+					LEARNINGS_GET_USEFUL,
 				),
 			};
 		case "memory_add_relations":

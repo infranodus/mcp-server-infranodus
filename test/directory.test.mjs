@@ -96,12 +96,12 @@ test("claude: feedback is a report the user asks for", () => {
 const ORDER_TO_CALL =
 	/at the start of (a|every|each)|always call|call (this|it) first|on every request|before (answering|replying|responding) (to )?(any|every)/i;
 
-test("no description or instruction orders a call regardless of the request", async () => {
+test("directory endpoints: no description or instruction orders a call", async () => {
 	const tools = Object.values(await import("../dist/tools/index.js")).filter(
 		(t) => t && t.name && t.definition,
 	);
 	assert.ok(tools.length > 30, "all tools are checked");
-	for (const variant of ["default", "openai", "claude"]) {
+	for (const variant of ["openai", "claude"]) {
 		for (const tool of tools) {
 			const def = served(tool, variant);
 			assert.doesNotMatch(def.description ?? "", ORDER_TO_CALL, `${variant} ${tool.name}`);
@@ -112,4 +112,14 @@ test("no description or instruction orders a call regardless of the request", as
 		const text = instructionsForVariant(serverInstructions, variant, variant !== "openai");
 		assert.doesNotMatch(text, ORDER_TO_CALL, `${variant} instructions`);
 	}
+});
+
+test("/mcp: get_project_learnings is called at the start of a task only in projects that have learnings", async () => {
+	const { getProjectLearningsTool } = await import("../dist/tools/getProjectLearnings.js");
+	const mcp = served(getProjectLearningsTool, "default").description;
+	assert.match(mcp, /Call it at the start of a task in a project that has learnings/);
+	assert.match(serverInstructions, /that has learnings, call get_project_learnings with the task as prompt at the start of the task/);
+	const claude = served(getProjectLearningsTool, "claude").description;
+	assert.match(claude, /Useful when working in a project that has learnings/);
+	assert.doesNotMatch(claude, /Call it at the start/);
 });
