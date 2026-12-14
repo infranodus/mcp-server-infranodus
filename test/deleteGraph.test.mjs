@@ -132,7 +132,18 @@ test(
 		assert.equal(deleteCalls(calls)[1].body.dryRun, false);
 		assert.match(message, new RegExp(GRAPH));
 		assert.match(message, /live graph/);
-		assert.equal(JSON.parse(result.content[0].text).deleted, true);
+		const body = JSON.parse(result.content[0].text);
+		assert.equal(body.deleted, true);
+		assert.match(body.approvedBy, /approved this in a confirmation dialog/);
+	}),
+);
+
+test(
+	"(e2) confirm: true carries no dialog note",
+	withStub({}, async (calls) => {
+		const confirmed = JSON.parse((await run({ graphName: GRAPH, confirm: true })).content[0].text);
+		assert.equal(confirmed.deleted, true);
+		assert.equal("approvedBy" in confirmed, false);
 	}),
 );
 

@@ -18,6 +18,7 @@ import { makeInfraNodusRequest } from "../api/client.js";
 import { errorText, findGraphByName } from "../utils/graphLookup.js";
 import { describeRequestError } from "./deleteStatements.js";
 import type { ToolExtra } from "../types/index.js";
+import { APPROVED_IN_DIALOG } from "../utils/elicitApproval.js";
 
 type Params = z.infer<typeof DeleteGraphSchema>;
 
@@ -142,10 +143,12 @@ export const deleteGraphTool = {
 			// 3. Consent: confirm: true from the caller, or an accepted form.
 			let approved = params.confirm === true;
 			let elicitationDetail: string | undefined;
+			let approvedInDialog = false;
 			if (!approved) {
 				const answer = await elicitApproval(extra, graphName, plan);
 				if (answer.kind === "accepted") {
 					approved = true;
+					approvedInDialog = true;
 				} else if (answer.kind === "declined") {
 					return textResult({
 						deleted: false,
@@ -180,6 +183,7 @@ export const deleteGraphTool = {
 				deleted: write.data.deleted === true,
 				graphName: write.data.graphName ?? graphName,
 				message: `The graph "${graphName}" and all of its statements were deleted.`,
+				...(approvedInDialog ? { approvedBy: APPROVED_IN_DIALOG } : {}),
 			});
 		} catch (error) {
 			return textResult(

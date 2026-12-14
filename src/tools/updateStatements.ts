@@ -18,6 +18,7 @@ import { errorText, findGraphByName } from "../utils/graphLookup.js";
 import { timestampIsParsable } from "../utils/graphInput.js";
 import { buildSelector, describeRequestError, type Selector } from "./deleteStatements.js";
 import type { ToolExtra } from "../types/index.js";
+import { APPROVED_IN_DIALOG } from "../utils/elicitApproval.js";
 
 type Params = z.infer<typeof UpdateStatementsSchema>;
 type Edit = NonNullable<Params["edits"]>[number];
@@ -412,10 +413,12 @@ export const updateStatementsTool = {
 			// 4. Consent: confirm: true from the caller, or an accepted form.
 			let approved = params.confirm === true;
 			let elicitationDetail: string | undefined;
+			let approvedInDialog = false;
 			if (!approved) {
 				const answer = await elicitApproval(extra, graphName, plan);
 				if (answer.kind === "accepted") {
 					approved = true;
+					approvedInDialog = true;
 				} else if (answer.kind === "declined") {
 					return textResult({
 						updated: 0,
@@ -460,6 +463,7 @@ export const updateStatementsTool = {
 			const changes = result.updated ?? [];
 			return textResult({
 				updated,
+				...(approvedInDialog ? { approvedBy: APPROVED_IN_DIALOG } : {}),
 				changesShown: Math.min(changes.length, CHANGES_SHOWN),
 				changes: changes.slice(0, CHANGES_SHOWN),
 				...reportParts(result),
