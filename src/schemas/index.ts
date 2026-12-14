@@ -2245,7 +2245,7 @@ export const GetProjectLearningsSchema = z.object({
 		.string()
 		.optional()
 		.describe(
-			"The task or question at hand. Retrieves the most relevant learnings for it (GraphRAG) plus a structural overview of what is known. Use at the start of a substantive task.",
+			"The task or question at hand. Retrieves the most relevant learnings for it (GraphRAG) plus a structural overview of what is known.",
 		),
 	entity: z
 		.string()

@@ -90,3 +90,26 @@ test("claude: feedback is a report the user asks for", () => {
 	assert.match(text, /Only when the user asks to report a problem/);
 	assert.match(text, /Never call it on your own initiative/);
 });
+
+// Claude directory review: no tool or parameter description, and no line
+// of the instructions, may order a call whatever the user's request.
+const ORDER_TO_CALL =
+	/at the start of (a|every|each)|always call|call (this|it) first|on every request|before (answering|replying|responding) (to )?(any|every)/i;
+
+test("no description or instruction orders a call regardless of the request", async () => {
+	const tools = Object.values(await import("../dist/tools/index.js")).filter(
+		(t) => t && t.name && t.definition,
+	);
+	assert.ok(tools.length > 30, "all tools are checked");
+	for (const variant of ["default", "openai", "claude"]) {
+		for (const tool of tools) {
+			const def = served(tool, variant);
+			assert.doesNotMatch(def.description ?? "", ORDER_TO_CALL, `${variant} ${tool.name}`);
+			for (const [key, field] of Object.entries(def.inputSchema ?? {})) {
+				assert.doesNotMatch(field?.description ?? "", ORDER_TO_CALL, `${variant} ${tool.name}.${key}`);
+			}
+		}
+		const text = instructionsForVariant(serverInstructions, variant, variant !== "openai");
+		assert.doesNotMatch(text, ORDER_TO_CALL, `${variant} instructions`);
+	}
+});
