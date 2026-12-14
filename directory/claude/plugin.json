@@ -1,0 +1,19 @@
+{
+	"name": "infranodus",
+	"version": "1.14.0",
+	"description": "Knowledge graphs and text network analysis: topics, content gaps, research questions, GraphRAG retrieval, SEO analysis and graph memory.",
+	"author": {
+		"name": "Nodus Labs",
+		"url": "https://infranodus.com"
+	},
+	"homepage": "https://infranodus.com/mcp",
+	"repository": "https://github.com/infranodus/mcp-server-infranodus",
+	"license": "MIT",
+	"keywords": [
+		"infranodus",
+		"knowledge graph",
+		"text network analysis",
+		"content gaps",
+		"graphrag"
+	]
+}

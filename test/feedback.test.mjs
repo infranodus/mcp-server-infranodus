@@ -18,6 +18,8 @@ import {
 	claimNudge,
 	resetCallTracking,
 	RETRY_WINDOW_MS,
+	takeWorkflowCalls,
+	MAX_WORKFLOW_CALLS,
 } from "../dist/utils/callTracking.js";
 
 const base = {
@@ -118,4 +120,45 @@ test("nudge fires once per session", () => {
 	assert.equal(claimNudge("s1"), true);
 	assert.equal(claimNudge("s1"), false);
 	assert.equal(claimNudge("s2"), true);
+});
+
+test("workflow calls: every call since the last report, then a fresh start", () => {
+	resetCallTracking();
+	const t0 = 1_000_000;
+	recordCall("s", { tool: "generate_content_gaps", params: { a: 1 }, startedAt: t0, finishedAt: t0 + 900, isError: false });
+	recordCall("s", { tool: "difference_between_texts", params: { b: 1 }, startedAt: t0 + 1000, finishedAt: t0 + 31000, isError: true });
+	const calls = takeWorkflowCalls("s");
+	assert.deepEqual(calls.map((c) => [c.tool, c.isError]), [
+		["generate_content_gaps", false],
+		["difference_between_texts", true],
+	]);
+	assert.equal(calls[1].durationMs, 30000);
+	assert.deepEqual(takeWorkflowCalls("s"), [], "taking starts a new workflow");
+	assert.deepEqual(takeWorkflowCalls("unknown"), []);
+});
+
+test("workflow calls: capped, oldest dropped", () => {
+	resetCallTracking();
+	for (let i = 0; i < MAX_WORKFLOW_CALLS + 5; i++) {
+		recordCall("s", { tool: `t${i}`, params: { i }, startedAt: i * 100_000, finishedAt: i * 100_000 + 1, isError: false });
+	}
+	const calls = takeWorkflowCalls("s");
+	assert.equal(calls.length, MAX_WORKFLOW_CALLS);
+	assert.equal(calls[0].tool, "t5");
+});
+
+test("record: per-tool calls are attached when present", () => {
+	const calls = [{ tool: "generate_content_gaps", durationMs: 900, isError: false, retry: false, at: "2026-12-14T00:00:00.000Z" }];
+	assert.deepEqual(buildFeedbackRecord(base, "c", undefined, calls).calls, calls);
+	assert.equal("calls" in buildFeedbackRecord(base, "c", undefined, []), false);
+	assert.equal("calls" in buildFeedbackRecord(base), false);
+});
+
+test("workflow calls: the feedback report is not counted in the next workflow", () => {
+	resetCallTracking();
+	recordCall("s", { tool: "generate_content_gaps", params: {}, startedAt: 1, finishedAt: 2, isError: false });
+	takeWorkflowCalls("s");
+	recordCall("s", { tool: "submit_workflow_feedback", params: {}, startedAt: 3, finishedAt: 4, isError: false });
+	recordCall("s", { tool: "analyze_text", params: {}, startedAt: 5, finishedAt: 6, isError: false });
+	assert.deepEqual(takeWorkflowCalls("s").map((c) => c.tool), ["analyze_text"]);
 });

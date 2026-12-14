@@ -144,11 +144,15 @@ const entityModesDescription =
 	"aiExtractEntitiesOnly: like extractEntitiesOnly, but an AI model picks the entities, so names specific to your content (features, files, internal terms) are found too. Statements stay word for word, with their categories and timestamps; plural and inflected forms of an entity share one node. Uses the AI quota. " +
 	"aiKnowledgeGraph: an AI model writes [[entity]] statements about the input, a topic or a text, and only those entities become nodes; no algorithm detection. Use for a knowledge graph of a topic or a text. Slower: one AI call per ~12,000 characters, which counts against the AI quota.";
 
+// Appended to every modelToUse description: who runs the chosen model.
+const MODEL_PROVIDER_NOTE =
+	" InfraNodus calls the model through its provider's API: Anthropic (claude-*), OpenAI (gpt-*), Google (gemini-*) or xAI (grok-*).";
+
 const aiGraphModelField = z
 	.enum(AI_MODELS)
 	.optional()
 	.describe(
-		"Only with modifyAnalyzedText: 'aiKnowledgeGraph' or 'aiExtractEntitiesOnly'. AI model that writes the entity statements or marks the entities. Default: claude-opus-5-5; the -mini and -lite variants are faster and cheaper.",
+		"Only with modifyAnalyzedText: 'aiKnowledgeGraph' or 'aiExtractEntitiesOnly'. AI model that writes the entity statements or marks the entities. Default: claude-opus-5-5; the -mini and -lite variants are faster and cheaper." + MODEL_PROVIDER_NOTE,
 	);
 
 const aiGraphInstructionsField = z
@@ -758,7 +762,7 @@ export const GenerateOntologyGraphSchema = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_GRAPH_MODEL)
 		.describe(
-			"AI model used to generate the ontology. More capable models (claude-opus-5-5, claude-fable-5-1, gpt-6.1-terra) produce richer, more accurate ontologies; the -mini and -lite variants are faster and cheaper. Default: claude-opus-5-5.",
+			"AI model used to generate the ontology. More capable models (claude-opus-5-5, claude-fable-5-1, gpt-6.1-terra) produce richer, more accurate ontologies; the -mini and -lite variants are faster and cheaper. Default: claude-opus-5-5." + MODEL_PROVIDER_NOTE,
 		),
 	saveGraph: z
 		.boolean()
@@ -820,7 +824,7 @@ export const AnalyzeLlmResultsSchema = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_GRAPH_MODEL)
 		.describe(
-			"AI model whose view of the topic is being analyzed. Pick the model the user is curious about — different models surface different framings. Default: claude-opus-5-5.",
+			"AI model whose view of the topic is being analyzed. Pick the model the user is curious about — different models surface different framings. Default: claude-opus-5-5." + MODEL_PROVIDER_NOTE,
 		),
 	modifyAnalyzedText: z
 		.enum(["none", "detectEntities", "extractEntitiesOnly"])
@@ -995,7 +999,7 @@ export const GenerateResearchQuestionsSchemaBase = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
 		.describe(
-			"AI model to use for generating research questions. Default: gpt-6.1-terra.",
+			"AI model to use for generating research questions. Default: gpt-6.1-terra." + MODEL_PROVIDER_NOTE,
 		),
 });
 
@@ -1069,7 +1073,7 @@ export const GenerateResearchIdeasSchemaBase = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
 		.describe(
-			"AI model to use for generating research questions. Default: gpt-6.1-terra.",
+			"AI model to use for generating research ideas. Default: gpt-6.1-terra." + MODEL_PROVIDER_NOTE,
 		),
 });
 export const GenerateResearchIdeasSchema =
@@ -1119,7 +1123,7 @@ export const OptimizeTextStructureSchemaBase = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
 		.describe(
-			"AI model to use for generating optimization suggestions. Default: gpt-6.1-terra.",
+			"AI model to use for generating optimization suggestions. Default: gpt-6.1-terra." + MODEL_PROVIDER_NOTE,
 		),
 });
 export const OptimizeTextStructureSchema =
@@ -1148,7 +1152,7 @@ export const OptimizeReasoningSchemaBase = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
 		.describe(
-			"AI model to use for generating the reasoning-optimization suggestions. Default: gpt-6.1-terra.",
+			"AI model to use for generating the reasoning-optimization suggestions. Default: gpt-6.1-terra." + MODEL_PROVIDER_NOTE,
 		),
 });
 export const OptimizeReasoningSchema = OptimizeReasoningSchemaBase;
@@ -1189,7 +1193,7 @@ export const DevelopLatentConceptsSchemaBase = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
 		.describe(
-			"AI model to use for generating research questions. Default: gpt-6.1-terra.",
+			"AI model to use for generating the latent topics or conceptual bridges. Default: gpt-6.1-terra." + MODEL_PROVIDER_NOTE,
 		),
 });
 export const DevelopLatentConceptsSchema =
@@ -1398,7 +1402,7 @@ export const GenerateResponsesFromGraphSchemaBase = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
 		.describe(
-			"AI model to use for generating research questions. Default: gpt-6.1-terra.",
+			"AI model to use for generating the response. Default: gpt-6.1-terra." + MODEL_PROVIDER_NOTE,
 		),
 });
 export const GenerateResponsesFromGraphSchema =
@@ -2065,12 +2069,6 @@ export const GenerateSEOGraphSchema = z.object({
 		.describe(
 			"Country for the search analysis, default is United States (US). Use the country most suitable for the language selected.",
 		),
-	useProxy: z
-		.boolean()
-		.default(false)
-		.describe(
-			"Use proxy to fetch content from URL (true only if the first request fails, returns javascript only,or is requested by user)",
-		),
 });
 
 export const DevelopTextToolSchemaBase = z.object({
@@ -2117,7 +2115,7 @@ export const DevelopTextToolSchemaBase = z.object({
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
 		.describe(
-			"AI model to use for generating insights. Default: gpt-6.1-terra.",
+			"AI model to use for generating insights. Default: gpt-6.1-terra." + MODEL_PROVIDER_NOTE,
 		),
 });
 export const DevelopTextToolSchema = DevelopTextToolSchemaBase.refine(
@@ -2245,7 +2243,7 @@ export const GetProjectLearningsSchema = z.object({
 		.string()
 		.optional()
 		.describe(
-			"The task or question at hand. Retrieves the most relevant learnings for it (GraphRAG) plus a structural overview of what is known. Use at the start of a substantive task.",
+			"The task or question at hand. Retrieves the most relevant learnings for it (GraphRAG) plus a structural overview of what is known.",
 		),
 	entity: z
 		.string()
@@ -2423,7 +2421,7 @@ export const OptimizeKnowledgeBaseSchema = z.object({
 	modelToUse: z
 		.enum(AI_MODELS)
 		.default(DEFAULT_AI_MODEL)
-		.describe("AI model for the development suggestions and latent-topic ideas."),
+		.describe("AI model for the development suggestions and latent-topic ideas." + MODEL_PROVIDER_NOTE),
 });
 
 // ---------------------------------------------------------------------------

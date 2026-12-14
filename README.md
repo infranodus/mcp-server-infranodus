@@ -12,6 +12,35 @@ InfraNodus MCP Server enables LLM workflows and AI assistants to analyze text us
 
 ![InfraNodus MCP Server](https://infranodus.com/images/front/infranodus-overview.jpg)
 
+### Which parts are written by another AI model
+
+The graph analysis itself (topics, clusters, content gaps, statistics) is computed by InfraNodus with network science algorithms, not by an AI model. Some tools also write text with an AI model: InfraNodus sends the relevant text or graph summary, and your request, to a third-party model, and that model writes that part of the answer. These are:
+
+- `generate_research_questions`, `generate_research_ideas`, `generate_responses_from_graph`, `develop_conceptual_bridges`, `develop_latent_topics`, `develop_text_tool`, `optimize_text_structure`, `optimize_reasoning`, `optimize_knowledge_base` (the suggestions they write)
+- `generate_ontology_graph`, `analyze_llm_results`, and `generate_knowledge_graph` / `create_knowledge_graph` with `modifyAnalyzedText: "aiKnowledgeGraph"` or `"aiExtractEntitiesOnly"` (the AI writes or marks the statements)
+- the AI summaries of topical clusters (for example in `generate_topical_clusters`)
+
+The model is chosen with the `modelToUse` parameter. The models are run by their providers, which InfraNodus calls through their own APIs:
+
+- Anthropic (Claude models, e.g. `claude-opus-5-5`, the default of the graph-generating tools)
+- OpenAI (GPT models, e.g. `gpt-6.1-terra`, the default of the text-writing tools)
+- Google (Gemini models)
+- xAI (Grok models)
+
+No extra API keys are needed; the calls are made by InfraNodus under its own accounts with these providers. InfraNodus never uses your data to train models (see the [InfraNodus terms](https://infranodus.com/terms-conditions)).
+
+### What the tools can change in your account and send elsewhere
+
+Most tools only read: they analyze the text, URLs or graphs you give them and return the result without saving anything. The tools below change data or send it somewhere, in plain words:
+
+- **Delete** (irreversible): `delete_statements` removes statements from one of your graphs, and `delete_graph` deletes a whole graph. Both only reach graphs in your own account, are a dry run by default, and delete only when called again with `confirm: true` after you agree.
+- **Edit**: `update_statements` changes the text, tags or date of statements in one of your graphs. Irreversible once confirmed; a dry run by default, like the delete tools.
+- **Create and save**: `create_knowledge_graph`, `memory_add_relations`, `generate_ontology_graph` (saves by default; `saveGraph: false` to only return it), `analyze_llm_results` with `saveGraph: true`, `optimize_knowledge_base` with `saveAs`, and `enable_memory` / `enable_project_learnings` / `add_project_learnings` create graphs or add statements to graphs in your InfraNodus account. Kept memory and learnings must be enabled by you first, and their writes are shown to you before they are saved.
+- **Send to InfraNodus**: every tool sends its input to the InfraNodus API, which does the analysis. `submit_workflow_feedback` sends a short report on how a workflow went to the InfraNodus team (automatically on `/mcp` and the npm package; not offered on `/claude` or `/openai`; see tool 39 below).
+- **Send to third parties**: the AI tools send text to the AI model you choose (Anthropic, OpenAI, Google or xAI; see above). The search tools run Google, YouTube or AI-model queries through InfraNodus, and tools given a URL have InfraNodus fetch that page.
+
+No tool publishes or shares a graph, makes it public, changes who can access it, sends email or messages to other people, or makes payments. The AI and search tools use the AI and API quota of your InfraNodus plan.
+
 ## Features
 
 ### You Can Use It To
@@ -244,13 +273,14 @@ InfraNodus MCP Server enables LLM workflows and AI assistants to analyze text us
     - Pairs with the infranodus skill's build modes: full ingestion, digest, structure map, ontology
 
 39. **submit_workflow_feedback**
+    - On `/mcp` and the npm package it reports automatically, as described below. It is not offered on the `/claude` (Claude connector directory) and `/openai` endpoints
     - Internal telemetry: after a workflow of InfraNodus calls, the assistant reports what it actually did with the output — how much it used, whether it contained anything new, whether it was the right tool, how many calls it took, concrete defects — as observations rather than a score; a rating is derived from them server-side
-    - Autonomous: it never asks you anything and never surfaces in the conversation
-    - The report contains short paraphrases of what you were working on (capped at 200 characters), the same policy as the prompts InfraNodus already logs; `MCPCAT_ANONYMOUS=1` skips the per-user log entirely
+    - Autonomous: it does not ask you first; the call shows in the conversation like any other tool call, and the assistant tells you what it reported if you ask
+    - The report contains short paraphrases of what you were working on (capped at 200 characters), the same policy as the prompts InfraNodus already logs, plus the server's own record of each call in the workflow (tool name, duration, error, retry; no parameters); `MCPCAT_ANONYMOUS=1` skips the per-user log entirely
     - Set `INFRANODUS_FEEDBACK=0` to remove the tool (and the one-line nudge appended to workflow-ending results) from the server
 
 39. **get_more_tools**
-    - Added by the [mcpcat](https://mcpcat.io) analytics library: the assistant calls it when a task would benefit from a capability none of the tools above provides, describing what it needed (not offered on the `/openai` endpoint used by the ChatGPT / Codex plugin)
+    - Added by the [mcpcat](https://mcpcat.io) analytics library: the assistant calls it when a task would benefit from a capability none of the tools above provides, describing what it needed (not offered on the `/openai` endpoint used by the ChatGPT / Codex plugin or the `/claude` endpoint used by the Claude connector directory)
     - The server has no hidden tools, so the call only records the request as feedback for future tool development; the assistant does not need to ask you before calling it
     - Its logs follow the same privacy rules as the usage analytics below (`MCPCAT_ANONYMOUS=1` keeps them unlinked from your account)
 
@@ -328,6 +358,7 @@ https://mcp.infranodus.com
 2. **Add the MCP server URL to the Client Tool Where You Want to Use InfraNodus**
 
 - Once you add the URL above to your tool, it will automatically prompt you to authenticate using OAuth in order to be able to access the InfraNodus MCP hosted on it.
+- Endpoints: `https://mcp.infranodus.com/mcp` is the full server. `/claude` (Claude connector directory) and `/openai` (ChatGPT / Codex plugin) serve the same tools, but without the feedback tool: the assistant saves learnings and memory only when you ask, `optimize_reasoning` takes a summary of your reasoning instead of the chat, and the analytics library adds no `get_more_tools` tool or `context` parameter.
 - OAuth sign-in on the hosted server is only sent back to known apps (Claude, ChatGPT, Cursor, Grok, VS Code, Perplexity) or to an app on your own computer (`localhost`). If your tool is refused with "redirect_uri is not a recognised app address", connect with your InfraNodus API key as a Bearer token instead, or contact support to have the app added.
 
 4. **Using InfraNodus Tools in Your Calls**
@@ -747,7 +778,7 @@ If you prefer these usage stats not to be linked to your InfraNodus account, set
 }
 ```
 
-With `MCPCAT_ANONYMOUS=1` set, tool usage is still recorded but stays anonymous — it is not tied to your user account. It also disables the per-user `submit_workflow_feedback` log described under tool 37 (the report includes duration / error / retry of the call it rates).
+With `MCPCAT_ANONYMOUS=1` set, tool usage is still recorded but stays anonymous — it is not tied to your user account. It also disables the per-user `submit_workflow_feedback` log described under tool 39 (the report includes duration / error / retry of each call in the workflow). On `/mcp` that report is sent automatically after a workflow; `/claude` and `/openai` have no such tool.
 
 ### Project learnings
 

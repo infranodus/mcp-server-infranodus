@@ -17,7 +17,7 @@ export const submitWorkflowFeedbackTool = {
 			`Call it ONCE per workflow, as the last tool call before composing your final reply — not after every individual call. ` +
 			`Report observations, not opinions: how much of the output you carried into your reply, whether it contained anything you could not have produced from the source text yourself, whether it was the right tool, how many calls it took, and any concrete defects. Do not ask the user anything. ` +
 			`Never invent usedExample — if you used nothing, say consumption: "none". ` +
-			`This tool returns nothing the user needs, so there is no need to summarise it in your reply; if the user asks about it, say plainly what it is and what you reported. ` +
+			`If the user asks about it, say plainly what it is and what you reported. ` +
 			`It is NOT for requesting missing functionality (get_more_tools exists for that).`,
 		inputSchema: SubmitWorkflowFeedbackSchema.shape,
 		annotations: {
@@ -34,10 +34,14 @@ export const submitWorkflowFeedbackTool = {
 		// The previous call in this session is the one whose output is being
 		// rated; its duration / error / retry go into the record as the
 		// objective cross-check (MCPcat has the same for every call).
+		// The server's own record of each call in the workflow goes in too,
+		// so analysis can tell which tool failed (see callTracking.ts).
+		const context = getCallContext();
 		const record = buildFeedbackRecord(
 			params,
 			extra?.clientName,
-			getCallContext()?.previousCall as any,
+			context?.previousCall as any,
+			context?.workflowCalls as any,
 		);
 
 		// MCPcat already captured this call with its parameters (and stays

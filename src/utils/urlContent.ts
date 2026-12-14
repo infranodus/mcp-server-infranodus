@@ -77,11 +77,9 @@ export function isNoUsableText(content: string): boolean {
 }
 
 export async function fetchUrlContent(
-	url: string,
-	proxy: boolean
+	url: string
 ): Promise<Record<string, unknown>> {
 	const query = new URLSearchParams({ url });
-	if (proxy) query.set("proxy", "true");
 	const response = await makeInfraNodusRequest(
 		`/convert/url?${query.toString()}`,
 		{},
@@ -97,7 +95,6 @@ export async function fetchUrlContent(
 
 export type FetchUrlContentAsTextOptions = {
 	contentToExtract?: string;
-	useProxy?: boolean;
 };
 
 export type FetchUrlContentAsTextResult =
@@ -105,22 +102,20 @@ export type FetchUrlContentAsTextResult =
 	| { ok: false; error: string };
 
 /**
- * Fetches content from a URL via the /convert/url, optionally retrying
- * with proxy if the initial response has no usable text. Returns extracted text
- * by content type (all, header tags, link tags).
+ * Fetches content from a URL via /convert/url and retries once if the first
+ * answer has no usable text. Returns extracted text by content type (all, header tags, link tags).
  */
 export async function fetchUrlContentAsText(
 	url: string,
 	options: FetchUrlContentAsTextOptions = {}
 ): Promise<FetchUrlContentAsTextResult> {
 	const contentToExtract = options.contentToExtract ?? "all";
-	const useProxy = options.useProxy === true;
 	try {
-		let raw = await fetchUrlContent(url, useProxy);
+		let raw = await fetchUrlContent(url);
 		let parsed = parseUrlConvertResponse(url, raw);
 		let contentText = extractContentByType(parsed, contentToExtract);
-		if (!useProxy && isNoUsableText(contentText)) {
-			raw = await fetchUrlContent(url, true);
+		if (isNoUsableText(contentText)) {
+			raw = await fetchUrlContent(url);
 			parsed = parseUrlConvertResponse(url, raw);
 			contentText = extractContentByType(parsed, contentToExtract);
 		}

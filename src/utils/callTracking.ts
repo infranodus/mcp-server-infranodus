@@ -6,6 +6,10 @@
  *   `log_ai.previous_call`. The MCP server only knows a call's outcome after
  *   the app has already logged it, so this is the zero-extra-request way to
  *   get objective metrics next to the model's self-reports.
+ * - `workflowCalls`: every call since the last submit_workflow_feedback, so
+ *   the feedback record carries each tool's own outcome (duration, error,
+ *   retry) and one failed call no longer counts against every tool the
+ *   model lists in `toolsUsed`.
  * - once-per-session gating for the feedback nudge appended to
  *   workflow-ending tools.
  *
@@ -17,6 +21,9 @@ import { createHash } from "node:crypto";
 export const RETRY_WINDOW_MS = 60_000;
 const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
 const SWEEP_EVERY = 200;
+/** Cap on calls kept per workflow; the oldest are dropped first. */
+export const MAX_WORKFLOW_CALLS = 30;
+const FEEDBACK_TOOL = "submit_workflow_feedback";
 
 export interface PreviousCall {
 	tool: string;
@@ -31,6 +38,7 @@ interface SessionState {
 	lastParamsHash?: string;
 	lastAt?: number;
 	previousCall?: PreviousCall;
+	workflowCalls: PreviousCall[];
 	nudged: boolean;
 	touched: number;
 }
@@ -43,7 +51,7 @@ export const STDIO_SESSION = "stdio";
 function state(sessionId: string): SessionState {
 	let entry = sessions.get(sessionId);
 	if (!entry) {
-		entry = { nudged: false, touched: Date.now() };
+		entry = { nudged: false, workflowCalls: [], touched: Date.now() };
 		sessions.set(sessionId, entry);
 	}
 	entry.touched = Date.now();
@@ -103,7 +111,24 @@ export function recordCall(
 	entry.lastParamsHash = paramsHash;
 	entry.lastAt = call.finishedAt;
 	entry.previousCall = previous;
+	// The report itself is not part of the workflow it reports on.
+	if (call.tool !== FEEDBACK_TOOL) entry.workflowCalls.push(previous);
+	if (entry.workflowCalls.length > MAX_WORKFLOW_CALLS) {
+		entry.workflowCalls.splice(0, entry.workflowCalls.length - MAX_WORKFLOW_CALLS);
+	}
 	return previous;
+}
+
+/**
+ * The calls made in this session since the last feedback report, oldest
+ * first, and start a new workflow. Called once per submit_workflow_feedback.
+ */
+export function takeWorkflowCalls(sessionId: string): PreviousCall[] {
+	const entry = sessions.get(sessionId);
+	if (!entry) return [];
+	const calls = entry.workflowCalls;
+	entry.workflowCalls = [];
+	return calls;
 }
 
 /** True the first time it is asked in a session, false afterwards. */

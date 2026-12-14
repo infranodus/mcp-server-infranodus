@@ -72,6 +72,12 @@ export interface FeedbackRecord extends FeedbackObservations {
 	client?: string;
 	/** Objective metrics of the call that produced the rated output (utils/callTracking.ts). */
 	previousCall?: PreviousCallMetrics;
+	/**
+	 * Every tool call of this workflow as the server saw it (since the
+	 * previous report in the session), oldest first: the per-tool outcome,
+	 * independent of what the model lists in `toolsUsed`.
+	 */
+	calls?: PreviousCallMetrics[];
 }
 
 /**
@@ -150,6 +156,7 @@ export function buildFeedbackRecord(
 	observations: FeedbackObservations,
 	client?: string,
 	previousCall?: PreviousCallMetrics,
+	calls?: PreviousCallMetrics[],
 ): FeedbackRecord {
 	const workflow = capText(observations.workflow) ?? "";
 	const usedExample = capText(observations.usedExample);
@@ -171,5 +178,6 @@ export function buildFeedbackRecord(
 		ruleVersion: FEEDBACK_RULE_VERSION,
 		...(client ? { client } : {}),
 		...(previousCall ? { previousCall } : {}),
+		...(calls && calls.length > 0 ? { calls } : {}),
 	};
 }
