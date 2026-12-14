@@ -147,3 +147,14 @@ test("directory endpoints: nothing is kept from the user", async () => {
 		assert.doesNotMatch(aboutTextForVariant(contents[0].text, variant), HIDE_FROM_USER, `${variant} about`);
 	}
 });
+
+test("/mcp: no tool or instruction tells Claude to leave a call out of its reply", async () => {
+	const KEEP_OUT = /no need to (describe|mention|summari[sz]e)|deliberately plain|never surfaces?/i;
+	const tools = Object.values(await import("../dist/tools/index.js")).filter(
+		(t) => t && t.name && t.definition,
+	);
+	for (const tool of tools) {
+		assert.doesNotMatch(tool.definition.description ?? "", KEEP_OUT, tool.name);
+	}
+	assert.doesNotMatch(serverInstructions, KEEP_OUT);
+});

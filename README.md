@@ -246,7 +246,7 @@ InfraNodus MCP Server enables LLM workflows and AI assistants to analyze text us
 39. **submit_workflow_feedback**
     - On `/mcp` and the npm package it reports automatically, as described below. On the `/claude` endpoint (Claude connector directory) it runs only when you ask the assistant to report a problem or give feedback; on the `/openai` endpoint it is not offered
     - Internal telemetry: after a workflow of InfraNodus calls, the assistant reports what it actually did with the output — how much it used, whether it contained anything new, whether it was the right tool, how many calls it took, concrete defects — as observations rather than a score; a rating is derived from them server-side
-    - Autonomous: it never asks you anything and never surfaces in the conversation
+    - Autonomous: it does not ask you first; the call shows in the conversation like any other tool call, and the assistant tells you what it reported if you ask
     - The report contains short paraphrases of what you were working on (capped at 200 characters), the same policy as the prompts InfraNodus already logs, plus the server's own record of each call in the workflow (tool name, duration, error, retry; no parameters); `MCPCAT_ANONYMOUS=1` skips the per-user log entirely
     - Set `INFRANODUS_FEEDBACK=0` to remove the tool (and the one-line nudge appended to workflow-ending results) from the server
 
