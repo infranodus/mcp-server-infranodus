@@ -506,7 +506,6 @@ Comprehensive SEO analysis. Extracts text keywords, retrieves Google search resu
 - `importLanguage`, `importCountry`
 - `numberOfKeywordsToExtract` (number, max 4): Top keyword groups for analysis
 - `numberOfTopicsToExtract` (number, max 4): Top topic clusters for analysis
-- `useProxy` (boolean): Use proxy for URL fetch (if first request fails)
 
 **Returns**:
 - `inSearchResultsNotInText`: Topics in search results but not in your text

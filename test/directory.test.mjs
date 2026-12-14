@@ -158,3 +158,20 @@ test("/mcp: no tool or instruction tells Claude to leave a call out of its reply
 	}
 	assert.doesNotMatch(serverInstructions, KEEP_OUT);
 });
+
+test("no tool offers proxy, stealth or challenge-solving fetching", async () => {
+	const ANTI_BOT = /proxy|proxies|stealth|captcha|challenge solving|bypass|anti-?bot|unblock/i;
+	const tools = Object.values(await import("../dist/tools/index.js")).filter(
+		(t) => t && t.name && t.definition,
+	);
+	for (const variant of ["default", "openai", "claude"]) {
+		for (const tool of tools) {
+			const def = served(tool, variant);
+			assert.doesNotMatch(def.description ?? "", ANTI_BOT, `${variant} ${tool.name}`);
+			for (const [key, field] of Object.entries(def.inputSchema ?? {})) {
+				assert.doesNotMatch(key, ANTI_BOT, `${variant} ${tool.name}.${key}`);
+				assert.doesNotMatch(field?.description ?? "", ANTI_BOT, `${variant} ${tool.name}.${key}`);
+			}
+		}
+	}
+});

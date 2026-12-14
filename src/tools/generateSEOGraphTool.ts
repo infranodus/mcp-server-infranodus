@@ -108,7 +108,6 @@ export const generateSEOGraphTool = {
 			} else if (params.url) {
 				const result = await fetchUrlContentAsText(params.url, {
 					contentToExtract: params.contentToExtract ?? "all",
-					useProxy: params.useProxy === true,
 				});
 				if (!result.ok) {
 					return {

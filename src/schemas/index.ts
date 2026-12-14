@@ -2065,12 +2065,6 @@ export const GenerateSEOGraphSchema = z.object({
 		.describe(
 			"Country for the search analysis, default is United States (US). Use the country most suitable for the language selected.",
 		),
-	useProxy: z
-		.boolean()
-		.default(false)
-		.describe(
-			"Use proxy to fetch content from URL (true only if the first request fails, returns javascript only,or is requested by user)",
-		),
 });
 
 export const DevelopTextToolSchemaBase = z.object({
