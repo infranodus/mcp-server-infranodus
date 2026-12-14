@@ -55,6 +55,14 @@ export async function elicitOnCallStream(
 	});
 }
 
+/**
+ * Added to the result when the user approved in the client's dialog, so the
+ * model knows why a call without confirm: true went through and does not
+ * report it as a skipped dry run.
+ */
+export const APPROVED_IN_DIALOG =
+	"The user approved this in a confirmation dialog their app showed during this call, so no second call with confirm: true was needed.";
+
 export type ElicitOutcome =
 	| { kind: "accepted"; save: boolean; note?: string }
 	| { kind: "declined"; note?: string }
@@ -150,7 +158,10 @@ export async function dryRunAskWrite(
 	if (answer.kind === "unavailable") {
 		return { ...plan, body: { ...plan.body, elicitation: answer.detail } };
 	}
-	if (answer.kind === "accepted" && answer.save) return write(true);
+	if (answer.kind === "accepted" && answer.save) {
+		const written = await write(true);
+		return { ...written, body: { ...written.body, approvedBy: APPROVED_IN_DIALOG } };
+	}
 
 	const note = answer.note;
 	return {

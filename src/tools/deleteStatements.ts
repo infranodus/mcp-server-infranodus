@@ -16,6 +16,7 @@ import { makeInfraNodusRequest } from "../api/client.js";
 import { errorText, findGraphByName } from "../utils/graphLookup.js";
 import { timestampIsParsable } from "../utils/graphInput.js";
 import type { ToolExtra } from "../types/index.js";
+import { APPROVED_IN_DIALOG } from "../utils/elicitApproval.js";
 
 type Params = z.infer<typeof DeleteStatementsSchema>;
 
@@ -326,10 +327,12 @@ export const deleteStatementsTool = {
 			// 4. Consent: confirm: true from the caller, or an accepted form.
 			let approved = params.confirm === true;
 			let elicitationDetail: string | undefined;
+			let approvedInDialog = false;
 			if (!approved) {
 				const answer = await elicitApproval(extra, graphName, plan);
 				if (answer.kind === "accepted") {
 					approved = true;
+					approvedInDialog = true;
 				} else if (answer.kind === "declined") {
 					return textResult({
 						deleted: 0,
@@ -371,6 +374,7 @@ export const deleteStatementsTool = {
 			const deleted = result.removedCount ?? result.removedIds?.length ?? 0;
 			return textResult({
 				deleted,
+				...(approvedInDialog ? { approvedBy: APPROVED_IN_DIALOG } : {}),
 				removedIds: result.removedIds ?? [],
 				...(result.ignoredIds?.length ? { ignoredIds: result.ignoredIds } : {}),
 				...(typeof result.remaining === "number" ? { remaining: result.remaining } : {}),
