@@ -94,7 +94,7 @@ test("claude: feedback is a report the user asks for", () => {
 // Claude directory review: no tool or parameter description, and no line
 // of the instructions, may order a call whatever the user's request.
 const ORDER_TO_CALL =
-	/at the start of (a|every|each)|always call|call (this|it) first|on every request|before (answering|replying|responding) (to )?(any|every)/i;
+	/at the start of (a|every|each)|always call|call (this|it) first|call it even when|on every request|before (answering|replying|responding) (to )?(any|every)/i;
 
 test("directory endpoints: no description or instruction orders a call", async () => {
 	const tools = Object.values(await import("../dist/tools/index.js")).filter(

@@ -23,6 +23,7 @@ const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
 const SWEEP_EVERY = 200;
 /** Cap on calls kept per workflow; the oldest are dropped first. */
 export const MAX_WORKFLOW_CALLS = 30;
+const FEEDBACK_TOOL = "submit_workflow_feedback";
 
 export interface PreviousCall {
 	tool: string;
@@ -110,7 +111,8 @@ export function recordCall(
 	entry.lastParamsHash = paramsHash;
 	entry.lastAt = call.finishedAt;
 	entry.previousCall = previous;
-	entry.workflowCalls.push(previous);
+	// The report itself is not part of the workflow it reports on.
+	if (call.tool !== FEEDBACK_TOOL) entry.workflowCalls.push(previous);
 	if (entry.workflowCalls.length > MAX_WORKFLOW_CALLS) {
 		entry.workflowCalls.splice(0, entry.workflowCalls.length - MAX_WORKFLOW_CALLS);
 	}

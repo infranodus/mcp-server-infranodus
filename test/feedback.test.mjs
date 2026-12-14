@@ -153,3 +153,12 @@ test("record: per-tool calls are attached when present", () => {
 	assert.equal("calls" in buildFeedbackRecord(base, "c", undefined, []), false);
 	assert.equal("calls" in buildFeedbackRecord(base), false);
 });
+
+test("workflow calls: the feedback report is not counted in the next workflow", () => {
+	resetCallTracking();
+	recordCall("s", { tool: "generate_content_gaps", params: {}, startedAt: 1, finishedAt: 2, isError: false });
+	takeWorkflowCalls("s");
+	recordCall("s", { tool: "submit_workflow_feedback", params: {}, startedAt: 3, finishedAt: 4, isError: false });
+	recordCall("s", { tool: "analyze_text", params: {}, startedAt: 5, finishedAt: 6, isError: false });
+	assert.deepEqual(takeWorkflowCalls("s").map((c) => c.tool), ["analyze_text"]);
+});
