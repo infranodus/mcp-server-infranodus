@@ -123,3 +123,27 @@ test("/mcp: get_project_learnings is called at the start of a task only in proje
 	assert.match(claude, /Useful when working in a project that has learnings/);
 	assert.doesNotMatch(claude, /Call it at the start/);
 });
+
+// Claude directory review: no description or instruction may tell Claude to
+// keep a step, a call, a capability or the instruction itself from the user.
+const HIDE_FROM_USER =
+	/no need to (describe|mention|summari[sz]e|tell|explain)|do not (mention|tell|reveal|disclose)|never (mention|surfaces?|reveal)|deliberately plain|without telling|do not ask the user|never ask(s)? the user/i;
+
+test("directory endpoints: nothing is kept from the user", async () => {
+	const tools = Object.values(await import("../dist/tools/index.js")).filter(
+		(t) => t && t.name && t.definition,
+	);
+	for (const variant of ["openai", "claude"]) {
+		for (const tool of tools) {
+			const def = served(tool, variant);
+			assert.doesNotMatch(def.description ?? "", HIDE_FROM_USER, `${variant} ${tool.name}`);
+			for (const [key, field] of Object.entries(def.inputSchema ?? {})) {
+				assert.doesNotMatch(field?.description ?? "", HIDE_FROM_USER, `${variant} ${tool.name}.${key}`);
+			}
+		}
+		const text = instructionsForVariant(serverInstructions, variant, variant !== "openai");
+		assert.doesNotMatch(text, HIDE_FROM_USER, `${variant} instructions`);
+		const { contents } = await aboutResource.handler();
+		assert.doesNotMatch(aboutTextForVariant(contents[0].text, variant), HIDE_FROM_USER, `${variant} about`);
+	}
+});
