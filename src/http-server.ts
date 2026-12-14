@@ -355,6 +355,8 @@ app.get("/oauth/authorize", (req: Request, res: Response) => {
 		button:hover { background: #4338CA; }
 		.info { background: #F3F4F6; padding: 15px; border-radius: 4px; margin-bottom: 20px; font-size: 14px; color: #666; }
 		.info a { color: #4F46E5; }
+		.redirect { border: 1px solid #F59E0B; background: #FFFBEB; padding: 15px; border-radius: 4px; margin-bottom: 20px; font-size: 14px; color: #555; }
+		.redirect code { display: block; margin: 8px 0; font-size: 13px; color: #111; word-break: break-all; }
 	</style>
 </head>
 <body>
@@ -364,6 +366,11 @@ app.get("/oauth/authorize", (req: Request, res: Response) => {
 	<div class="info">
 		Enter your ${brand.name} API key to authorize this application to access your ${brand.name} data.
 		You can get your API key at <a href="https://${brand.domain}/api-access" target="_blank" rel="noopener noreferrer">${brand.domain}/api-access</a>.
+	</div>
+	<div class="redirect">
+		After you authorize, you will be sent back to:
+		<code>${safeRedirectUri}</code>
+		Only continue if you recognise this address. If you do not, close this page and do not enter your API key.
 	</div>
 	<form method="POST" action="/oauth/authorize">
 		<input type="hidden" name="client_id" value="${safeClientId}">
