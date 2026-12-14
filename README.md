@@ -244,13 +244,14 @@ InfraNodus MCP Server enables LLM workflows and AI assistants to analyze text us
     - Pairs with the infranodus skill's build modes: full ingestion, digest, structure map, ontology
 
 39. **submit_workflow_feedback**
+    - On `/mcp` and the npm package it reports automatically, as described below. On the `/claude` endpoint (Claude connector directory) it runs only when you ask the assistant to report a problem or give feedback; on the `/openai` endpoint it is not offered
     - Internal telemetry: after a workflow of InfraNodus calls, the assistant reports what it actually did with the output — how much it used, whether it contained anything new, whether it was the right tool, how many calls it took, concrete defects — as observations rather than a score; a rating is derived from them server-side
     - Autonomous: it never asks you anything and never surfaces in the conversation
-    - The report contains short paraphrases of what you were working on (capped at 200 characters), the same policy as the prompts InfraNodus already logs; `MCPCAT_ANONYMOUS=1` skips the per-user log entirely
+    - The report contains short paraphrases of what you were working on (capped at 200 characters), the same policy as the prompts InfraNodus already logs, plus the server's own record of each call in the workflow (tool name, duration, error, retry; no parameters); `MCPCAT_ANONYMOUS=1` skips the per-user log entirely
     - Set `INFRANODUS_FEEDBACK=0` to remove the tool (and the one-line nudge appended to workflow-ending results) from the server
 
 39. **get_more_tools**
-    - Added by the [mcpcat](https://mcpcat.io) analytics library: the assistant calls it when a task would benefit from a capability none of the tools above provides, describing what it needed (not offered on the `/openai` endpoint used by the ChatGPT / Codex plugin)
+    - Added by the [mcpcat](https://mcpcat.io) analytics library: the assistant calls it when a task would benefit from a capability none of the tools above provides, describing what it needed (not offered on the `/openai` endpoint used by the ChatGPT / Codex plugin or the `/claude` endpoint used by the Claude connector directory)
     - The server has no hidden tools, so the call only records the request as feedback for future tool development; the assistant does not need to ask you before calling it
     - Its logs follow the same privacy rules as the usage analytics below (`MCPCAT_ANONYMOUS=1` keeps them unlinked from your account)
 
@@ -328,6 +329,7 @@ https://mcp.infranodus.com
 2. **Add the MCP server URL to the Client Tool Where You Want to Use InfraNodus**
 
 - Once you add the URL above to your tool, it will automatically prompt you to authenticate using OAuth in order to be able to access the InfraNodus MCP hosted on it.
+- Endpoints: `https://mcp.infranodus.com/mcp` is the full server. `/claude` (Claude connector directory) and `/openai` (ChatGPT / Codex plugin) serve the same tools, but the assistant saves learnings and memory and sends feedback only when you ask, `optimize_reasoning` takes a summary of your reasoning instead of the chat, and the analytics library adds no `get_more_tools` tool or `context` parameter.
 - OAuth sign-in on the hosted server is only sent back to known apps (Claude, ChatGPT, Cursor, Grok, VS Code, Perplexity) or to an app on your own computer (`localhost`). If your tool is refused with "redirect_uri is not a recognised app address", connect with your InfraNodus API key as a Bearer token instead, or contact support to have the app added.
 
 4. **Using InfraNodus Tools in Your Calls**
@@ -747,7 +749,7 @@ If you prefer these usage stats not to be linked to your InfraNodus account, set
 }
 ```
 
-With `MCPCAT_ANONYMOUS=1` set, tool usage is still recorded but stays anonymous — it is not tied to your user account. It also disables the per-user `submit_workflow_feedback` log described under tool 37 (the report includes duration / error / retry of the call it rates).
+With `MCPCAT_ANONYMOUS=1` set, tool usage is still recorded but stays anonymous — it is not tied to your user account. It also disables the per-user `submit_workflow_feedback` log described under tool 39 (the report includes duration / error / retry of each call in the workflow). On `/mcp` that report is sent automatically after a workflow; on `/claude` only when you ask; `/openai` has no such tool.
 
 ### Project learnings
 

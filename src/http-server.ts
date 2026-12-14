@@ -11,6 +11,7 @@ import * as dotenv from "dotenv";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import createServer from "./index.js";
+import type { ServerVariant } from "./directory.js";
 import {
 	exchangeApiKeyForToken,
 	verifyAccessToken,
@@ -51,6 +52,13 @@ const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
 const BRAND_API_BASE = brandApiBase();
 // MCP endpoint for the ChatGPT / Codex plugin directory (createServer variant "openai").
 const OPENAI_PATH = "/openai";
+// MCP endpoint for the Claude connector directory (createServer variant "claude").
+const CLAUDE_PATH = "/claude";
+// Directory endpoints, each with its own path-specific OAuth metadata.
+const DIRECTORY_ENDPOINTS = [
+	{ path: OPENAI_PATH, variant: "openai" },
+	{ path: CLAUDE_PATH, variant: "claude" },
+] as const;
 
 function escapeHtml(str: string): string {
 	return str
@@ -121,11 +129,14 @@ const sseTransports = new Map<
  */
 /**
  * Protected-resource metadata URL for the requested endpoint (RFC 9728):
- * the OpenAI endpoint (/openai) has its own path-specific document.
+ * each directory endpoint (/openai, /claude) has its own path-specific
+ * document.
  */
 function resourceMetadataUrl(req: Request): string {
 	const baseUrl = `${req.protocol}://${req.get("host")}`;
-	const suffix = req.path.startsWith(OPENAI_PATH) ? OPENAI_PATH : "";
+	const suffix =
+		DIRECTORY_ENDPOINTS.find(({ path }) => req.path.startsWith(path))?.path ??
+		"";
 	return `${baseUrl}/.well-known/oauth-protected-resource${suffix}`;
 }
 
@@ -632,22 +643,24 @@ app.get(
 );
 
 /**
- * GET /.well-known/oauth-protected-resource/openai - path-specific metadata
- * for the ChatGPT / Codex endpoint (RFC 9728 §3.1). Same authorization
+ * GET /.well-known/oauth-protected-resource/openai and /claude - path-specific
+ * metadata for the directory endpoints (RFC 9728 §3.1). Same authorization
  * server; only the resource identifier differs.
  */
-app.get(
-	`/.well-known/oauth-protected-resource${OPENAI_PATH}`,
-	(req: Request, res: Response) => {
-		const baseUrl = `${req.protocol}://${req.get("host")}`;
-		res.json({
-			resource: `${baseUrl}${OPENAI_PATH}`,
-			authorization_servers: [baseUrl],
-			scopes_supported: ["mcp", "read", "write"],
-			bearer_methods_supported: ["header"],
-		});
-	},
-);
+for (const { path } of DIRECTORY_ENDPOINTS) {
+	app.get(
+		`/.well-known/oauth-protected-resource${path}`,
+		(req: Request, res: Response) => {
+			const baseUrl = `${req.protocol}://${req.get("host")}`;
+			res.json({
+				resource: `${baseUrl}${path}`,
+				authorization_servers: [baseUrl],
+				scopes_supported: ["mcp", "read", "write"],
+				bearer_methods_supported: ["header"],
+			});
+		},
+	);
+}
 
 // ============================================================================
 // MCP Endpoints
@@ -744,7 +757,7 @@ async function autoInitializeTransport(
 async function handleMcpRequest(
 	req: Request,
 	res: Response,
-	variant: "default" | "openai" = "default",
+	variant: ServerVariant = "default",
 ) {
 	const auth = getAuth(req);
 	if (!auth) {
@@ -771,10 +784,11 @@ async function handleMcpRequest(
 		`[MCP] Request: method=${rpc?.method ?? "-"} tool=${rpc?.params?.name ?? "-"} bytes=${JSON.stringify(req.body ?? "").length}`,
 	);
 
-	// Use session ID as the transport key. The OpenAI endpoint gets its own
-	// key so one token used on both endpoints never shares a server instance.
+	// Use session ID as the transport key. Each directory endpoint gets its
+	// own key so one token used on several endpoints never shares a server
+	// instance.
 	const sessionId =
-		variant === "openai" ? `${auth.sessionId}-openai` : auth.sessionId;
+		variant === "default" ? auth.sessionId : `${auth.sessionId}-${variant}`;
 	let transport = transports.get(sessionId);
 
 	// Check for existing session ID in request (for session reuse)
@@ -927,21 +941,23 @@ app.get("/mcp", authMiddleware, async (req: Request, res: Response) => {
 });
 
 /**
- * /openai - Streamable HTTP endpoint for the ChatGPT / Codex plugin
- * (see the `variant` option of createServer). POST, GET and DELETE behave
- * like /mcp; no legacy SSE here.
+ * /openai (ChatGPT / Codex plugin) and /claude (Claude connector directory) -
+ * Streamable HTTP endpoints for the directory variants of the server (see
+ * src/directory.ts). POST, GET and DELETE behave like /mcp; no legacy SSE.
  */
-for (const method of ["post", "get", "delete"] as const) {
-	app[method](OPENAI_PATH, authMiddleware, async (req: Request, res: Response) => {
-		try {
-			await handleMcpRequest(req, res, "openai");
-		} catch (error) {
-			console.error(`MCP ${method.toUpperCase()} ${OPENAI_PATH} error:`, error);
-			if (!res.headersSent) {
-				res.status(500).json({ error: "Internal server error" });
+for (const { path, variant } of DIRECTORY_ENDPOINTS) {
+	for (const method of ["post", "get", "delete"] as const) {
+		app[method](path, authMiddleware, async (req: Request, res: Response) => {
+			try {
+				await handleMcpRequest(req, res, variant);
+			} catch (error) {
+				console.error(`MCP ${method.toUpperCase()} ${path} error:`, error);
+				if (!res.headersSent) {
+					res.status(500).json({ error: "Internal server error" });
+				}
 			}
-		}
-	});
+		});
+	}
 }
 
 /**

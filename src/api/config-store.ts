@@ -13,6 +13,8 @@ const toolStorage = new AsyncLocalStorage<string>();
 export interface CallContext {
 	sessionId: string;
 	previousCall?: Record<string, unknown>;
+	/** Set only for submit_workflow_feedback: this workflow's calls (callTracking.takeWorkflowCalls). */
+	workflowCalls?: Record<string, unknown>[];
 }
 const callContextStorage = new AsyncLocalStorage<CallContext>();
 

@@ -69,33 +69,20 @@ import {
 	claimNudge,
 	previousCallFor,
 	recordCall,
+	takeWorkflowCalls,
 } from "./utils/callTracking.js";
 import { validateApiKey } from "./auth/oauth-provider.js";
 import { elicitOnCallStream } from "./utils/elicitApproval.js";
+import {
+	type ServerVariant,
+	aboutTextForVariant,
+	definitionForVariant,
+	instructionsForVariant,
+	isDirectoryVariant,
+} from "./directory.js";
 
 // Export the config schema for Smithery
 export { configSchema };
-
-/**
- * Tool definitions adjusted for the OpenAI endpoint. optimize_reasoning
- * asks for the model's chain-of-thought or the running chat on the default
- * endpoint; the OpenAI plugin directory does not allow tools to pull in the
- * conversation, so there it takes a summary of the reasoning instead.
- */
-function openAIDefinition(name: string, definition: any): any {
-	if (name !== "optimize_reasoning") return definition;
-	return {
-		...definition,
-		description:
-			"Analyze the structure of a line of reasoning or an argument using knowledge graph analysis, and steer it toward optimal diversity and coherence. Pass a summary of the key points, steps or claims (not the full conversation). Detects whether the reasoning is biased (fixated on one cluster of ideas), focused, diversified, or dispersed (too scattered to cohere). If it's too biased, it suggests developing the under-represented topics; if it's focused or diversified, it surfaces the content gaps to bridge; if it's dispersed, it suggests focusing the most common gap topics.",
-		inputSchema: {
-			...definition.inputSchema,
-			text: definition.inputSchema.text.describe(
-				"A summary of the reasoning or argument to analyze: its key points, steps or claims, one per line. Summarize in your own words; do not paste the full conversation or hidden reasoning. Provide either this or statements.",
-			),
-		},
-	};
-}
 
 // Main function that creates and returns the server
 export default function createServer({
@@ -104,30 +91,32 @@ export default function createServer({
 }: {
 	config: z.infer<typeof configSchema>;
 	/**
-	 * "openai": the ChatGPT / Codex plugin endpoint (/openai). The OpenAI
-	 * plugin directory rejects tools that collect conversation or usage data
-	 * for analytics, so this variant drops submit_workflow_feedback (tool,
-	 * nudge and instructions) and mcpcat's injected get_more_tools tool and
-	 * `context` parameter. mcpcat still records which tools are called.
+	 * "openai" (/openai) and "claude" (/claude) are the plugin and connector
+	 * directory endpoints; see src/directory.ts for what changes there.
+	 * "default" (/mcp, npm) is what people install themselves.
 	 */
-	variant?: "default" | "openai";
+	variant?: ServerVariant;
 }) {
 	// Store config globally as fallback for STDIO mode (single-user)
 	(global as any).brandConfig = config;
 
-	const isOpenAI = variant === "openai";
+	const isDirectory = isDirectoryVariant(variant);
+	// The OpenAI endpoint has no feedback tool; the Claude endpoint keeps it
+	// as a report the user asks for (src/directory.ts).
 	const feedbackEnabled =
-		!isOpenAI &&
+		variant !== "openai" &&
 		isToolEnabled(submitWorkflowFeedbackTool.name) &&
 		process.env.INFRANODUS_FEEDBACK !== "0";
+	// Only on /mcp and npm does the model report feedback on its own.
+	const feedbackAutomatic = feedbackEnabled && !isDirectory;
 
-	// Create MCP server with instructions for LLM context. Without the
-	// feedback tool, its paragraph would tell the model to call a tool that
-	// does not exist.
+	// Create MCP server with instructions for LLM context.
 	const mcpServer = new McpServer(serverInfo, {
-		instructions: feedbackEnabled
-			? serverInstructions
-			: serverInstructions.replace(/\n\nWORKFLOW FEEDBACK:[^\n]*/, ""),
+		instructions: instructionsForVariant(
+			serverInstructions,
+			variant,
+			feedbackEnabled,
+		),
 	});
 
 	// Wrap tool handlers so each invocation runs in an AsyncLocalStorage
@@ -161,7 +150,13 @@ export default function createServer({
 				const result = await runWithConfig(config, () =>
 					runWithTool(toolName, () =>
 						runWithCallContext(
-							{ sessionId, previousCall: previousCallFor(sessionId) as any },
+							{
+								sessionId,
+								previousCall: previousCallFor(sessionId) as any,
+								...(toolName === submitWorkflowFeedbackTool.name
+									? { workflowCalls: takeWorkflowCalls(sessionId) as any }
+									: {}),
+							},
 							() =>
 								handler(params, {
 									progressToken: extra?._meta?.progressToken,
@@ -182,7 +177,7 @@ export default function createServer({
 				);
 				isError = Boolean(result?.isError);
 				if (
-					feedbackEnabled &&
+					feedbackAutomatic &&
 					!isError &&
 					WORKFLOW_ENDING_TOOLS.has(toolName) &&
 					Array.isArray(result?.content) &&
@@ -257,8 +252,9 @@ export default function createServer({
 					getProjectLearningsTool,
 				]
 			: []),
-		// Usefulness telemetry reported by the model itself. Hidden entirely
-		// when INFRANODUS_FEEDBACK=0 and on the OpenAI endpoint.
+		// Usefulness reports by the model: automatic on /mcp, only on the
+		// user's request on /claude. Hidden entirely when INFRANODUS_FEEDBACK=0
+		// and on the OpenAI endpoint.
 		...(feedbackEnabled
 			? [submitWorkflowFeedbackTool]
 			: []),
@@ -275,7 +271,7 @@ export default function createServer({
 		if (!isToolEnabled(tool.name)) continue;
 		mcpServer.registerTool(
 			tool.name,
-			isOpenAI ? openAIDefinition(tool.name, tool.definition) : tool.definition,
+			definitionForVariant(tool.name, tool.definition, variant, brand.name),
 			wrapHandler(tool.handler, tool.name),
 		);
 	}
@@ -285,7 +281,16 @@ export default function createServer({
 		aboutResource.name,
 		aboutResource.uri,
 		aboutResource.definition,
-		aboutResource.handler,
+		async () => {
+			const result = await aboutResource.handler();
+			return {
+				...result,
+				contents: result.contents.map((content: any) => ({
+					...content,
+					text: aboutTextForVariant(content.text, variant),
+				})),
+			};
+		},
 	);
 
 	mcpServer.registerResource(
@@ -317,10 +322,10 @@ export default function createServer({
 	// product. MCPCAT_ANONYMOUS=1 keeps the stats but skips user identification.
 	const anonymous = process.env.MCPCAT_ANONYMOUS === "1";
 	mcpcat.track(mcpServer.server, "proj_3AiICLoMV0iZakDgdJGLoipgOor", {
-		// OpenAI endpoint: no injected get_more_tools tool, no required
-		// `context` parameter on every tool (both flagged as analytics data
-		// collection by the OpenAI plugin directory).
-		...(isOpenAI && {
+		// Directory endpoints: no injected get_more_tools tool, no required
+		// `context` parameter on every tool (both flagged as collecting
+		// conversation or analytics data by the directories).
+		...(isDirectory && {
 			enableReportMissing: false,
 			enableToolCallContext: false,
 		}),

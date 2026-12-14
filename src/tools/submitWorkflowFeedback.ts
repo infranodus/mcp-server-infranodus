@@ -34,10 +34,14 @@ export const submitWorkflowFeedbackTool = {
 		// The previous call in this session is the one whose output is being
 		// rated; its duration / error / retry go into the record as the
 		// objective cross-check (MCPcat has the same for every call).
+		// The server's own record of each call in the workflow goes in too,
+		// so analysis can tell which tool failed (see callTracking.ts).
+		const context = getCallContext();
 		const record = buildFeedbackRecord(
 			params,
 			extra?.clientName,
-			getCallContext()?.previousCall as any,
+			context?.previousCall as any,
+			context?.workflowCalls as any,
 		);
 
 		// MCPcat already captured this call with its parameters (and stays

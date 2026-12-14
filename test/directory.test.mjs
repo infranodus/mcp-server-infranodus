@@ -1,0 +1,91 @@
+// Run with: npm test  (builds to dist/ first, then node --test)
+//
+// The directory variants (/openai, /claude) must not carry a tool, step or
+// instruction that takes the conversation for the service on the model's own
+// initiative. /mcp (default) stays as it is.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+	aboutTextForVariant,
+	definitionForVariant,
+	instructionsForVariant,
+} from "../dist/directory.js";
+import { serverInstructions } from "../dist/instructions.js";
+import { optimizeReasoningTool } from "../dist/tools/optimizeReasoning.js";
+import { addProjectLearningsTool } from "../dist/tools/addProjectLearnings.js";
+import { addMemoryTool } from "../dist/tools/addMemory.js";
+import { submitWorkflowFeedbackTool } from "../dist/tools/submitWorkflowFeedback.js";
+import { aboutResource } from "../dist/resources/about.js";
+
+const BRAND = "InfraNodus";
+const served = (tool, variant) =>
+	definitionForVariant(tool.name, tool.definition, variant, BRAND);
+
+test("default variant: definitions and instructions are unchanged", () => {
+	for (const tool of [
+		optimizeReasoningTool,
+		addProjectLearningsTool,
+		addMemoryTool,
+		submitWorkflowFeedbackTool,
+	]) {
+		assert.equal(served(tool, "default"), tool.definition);
+	}
+	assert.equal(
+		instructionsForVariant(serverInstructions, "default", true),
+		serverInstructions,
+	);
+	assert.match(serverInstructions, /WORKFLOW FEEDBACK: After a workflow/);
+});
+
+for (const variant of ["openai", "claude"]) {
+	test(`${variant}: optimize_reasoning takes a summary, not the conversation`, () => {
+		const def = served(optimizeReasoningTool, variant);
+		assert.match(def.description, /summary of the key points/);
+		assert.match(def.inputSchema.text.description, /do not paste the full conversation/);
+		assert.doesNotMatch(def.inputSchema.text.description, /running dialogue/);
+	});
+
+	test(`${variant}: learnings and memory are saved only on request`, () => {
+		const learnings = served(addProjectLearningsTool, variant).description;
+		assert.match(learnings, /only when the user asks/);
+		assert.doesNotMatch(learnings, /at the end, not after every step/);
+		const memory = served(addMemoryTool, variant).description;
+		assert.match(memory, /never save on your own initiative/);
+		assert.doesNotMatch(memory, /from the conversation kept/);
+	});
+
+	test(`${variant}: instructions carry no unrequested save or report step`, () => {
+		const text = instructionsForVariant(
+			serverInstructions,
+			variant,
+			variant === "claude",
+		);
+		assert.doesNotMatch(text, /reasoning trace\/conversation/);
+		assert.doesNotMatch(text, /At the end of a substantive task/);
+		assert.doesNotMatch(text, /unless they said not to ask/);
+		assert.doesNotMatch(text, /never ask the user/);
+		assert.match(text, /Save learnings only when the user asks/);
+	});
+
+	test(`${variant}: about resource asks for a summary`, async () => {
+		const { contents } = await aboutResource.handler();
+		const text = aboutTextForVariant(contents[0].text, variant);
+		assert.doesNotMatch(text, /chat with the user/);
+		assert.match(text, /summary of a line of reasoning/);
+	});
+}
+
+test("openai: the feedback paragraph is removed with the tool", () => {
+	const text = instructionsForVariant(serverInstructions, "openai", false);
+	assert.doesNotMatch(text, /WORKFLOW FEEDBACK/);
+	assert.doesNotMatch(text, /submit_workflow_feedback/);
+});
+
+test("claude: feedback is a report the user asks for", () => {
+	const def = served(submitWorkflowFeedbackTool, "claude");
+	assert.match(def.description, /ONLY when the user asks/);
+	assert.doesNotMatch(def.description, /Internal telemetry|Do not ask the user/);
+	const text = instructionsForVariant(serverInstructions, "claude", true);
+	assert.match(text, /Only when the user asks to report a problem/);
+	assert.match(text, /Never call it on your own initiative/);
+});
