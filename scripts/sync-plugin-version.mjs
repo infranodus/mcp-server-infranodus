@@ -2,7 +2,8 @@
 /**
  * Keep the plugin manifests' "version" in sync with package.json.
  * Runs automatically from the `version` npm lifecycle hook (npm version patch|minor|major),
- * so the Cursor / Grok / Agent Plugins manifests never drift from the npm version.
+ * so the Cursor / Grok / Agent Plugins manifests and the Claude directory listing
+ * never drift from the npm version.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,7 @@ const manifests = [
 	"plugin.json",
 	".cursor-plugin/plugin.json",
 	".grok-plugin/plugin.json",
+	"directory/claude/plugin.json",
 ];
 
 for (const rel of manifests) {
