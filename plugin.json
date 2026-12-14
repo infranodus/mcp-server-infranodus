@@ -1,7 +1,7 @@
 {
 	"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
 	"name": "infranodus",
-	"version": "1.15.1",
+	"version": "1.15.2",
 	"description": "InfraNodus knowledge graphs and text network analysis: topics, content gaps, research questions, GraphRAG retrieval, SEO/GEO analysis, and structured memory for AI agents. Some tools save graphs and memory to your InfraNodus account, edit or delete statements and graphs there (after a dry run and your confirmation), and send text to the AI model you choose (Anthropic, OpenAI, Google or xAI). No tool publishes, shares, sends messages or pays.",
 	"author": {
 		"name": "Nodus Labs",
