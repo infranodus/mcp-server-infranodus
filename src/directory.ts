@@ -131,8 +131,18 @@ const ABOUT_REASONING =
 const ABOUT_REASONING_SUMMARY =
 	"Apply the same bias/coherence analysis to a summary of a line of reasoning or an argument (its key points, one per line)";
 
+const ABOUT_FEEDBACK = /submit_workflow_feedback - Internal telemetry:[^\n]*/;
+const ABOUT_FEEDBACK_ON_REQUEST =
+	"submit_workflow_feedback - Only when the user asks to report a problem or give feedback: sends a short report on what was used from the output and any faults";
+
 /** The about resource text as served on the given variant. */
 export function aboutTextForVariant(text: string, variant: ServerVariant): string {
 	if (!isDirectoryVariant(variant)) return text;
-	return text.replace(ABOUT_REASONING, ABOUT_REASONING_SUMMARY);
+	const summary = text.replace(ABOUT_REASONING, ABOUT_REASONING_SUMMARY);
+	return variant === "claude"
+		? summary.replace(ABOUT_FEEDBACK, ABOUT_FEEDBACK_ON_REQUEST)
+		: summary.replace(
+				ABOUT_FEEDBACK,
+				"submit_workflow_feedback - Not offered on this endpoint",
+			);
 }

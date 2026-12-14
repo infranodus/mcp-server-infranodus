@@ -72,6 +72,7 @@ for (const variant of ["openai", "claude"]) {
 		const text = aboutTextForVariant(contents[0].text, variant);
 		assert.doesNotMatch(text, /chat with the user/);
 		assert.match(text, /summary of a line of reasoning/);
+		assert.doesNotMatch(text, /Internal telemetry|never asks the user/);
 	});
 }
 
