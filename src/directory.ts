@@ -10,9 +10,7 @@
  * the user asked for it. So on the directory variants:
  * - optimize_reasoning takes a summary of the reasoning, not the chat;
  * - learnings and memory are saved only when the user asks;
- * - workflow feedback is never sent on the model's own initiative: the
- *   OpenAI endpoint drops the tool, the Claude endpoint keeps it as a report
- *   the user asks for;
+ * - submit_workflow_feedback is not offered;
  * - mcpcat's injected get_more_tools tool and `context` parameter are off
  *   (see createServer).
  * The default variant is unchanged.
@@ -29,11 +27,6 @@ const OPTIMIZE_REASONING_DESCRIPTION =
 
 const OPTIMIZE_REASONING_TEXT =
 	"A summary of the reasoning or argument to analyze: its key points, steps or claims, one per line. Summarize in your own words; do not paste the full conversation or hidden reasoning. Provide either this or statements.";
-
-const FEEDBACK_ON_REQUEST_DESCRIPTION = (brandName: string) =>
-	`Send the ${brandName} team a short report on how a workflow of ${brandName} tools went: what was used from the output, whether it was the right tool, and any faults (errors, empty or truncated output, duplicates). ` +
-	`Call it ONLY when the user asks to report a problem or give feedback on ${brandName}, never on your own initiative. ` +
-	`Report observations, not opinions; never invent usedExample — if nothing was used, say consumption: "none". Tell the user what you sent.`;
 
 const LEARNINGS_AT_END =
 	"Call once per task, at the end, not after every step.";
@@ -58,7 +51,6 @@ export function definitionForVariant(
 	name: string,
 	definition: any,
 	variant: ServerVariant,
-	brandName: string,
 ): any {
 	if (!isDirectoryVariant(variant)) return definition;
 	switch (name) {
@@ -95,12 +87,6 @@ export function definitionForVariant(
 					MEMORY_ON_REQUEST_CLAUSE,
 				),
 			};
-		case "submit_workflow_feedback":
-			return {
-				...definition,
-				title: `Report Feedback to ${brandName}`,
-				description: FEEDBACK_ON_REQUEST_DESCRIPTION(brandName),
-			};
 		default:
 			return definition;
 	}
@@ -113,9 +99,6 @@ const REASONING_INSTRUCTION_SUMMARY =
 
 const LEARNINGS_ON_REQUEST_PARAGRAPH =
 	"PROJECT LEARNINGS: When operating inside a named project (a repo, folder, or vault) that has learnings, get_project_learnings with the task as prompt gives what earlier sessions learned (with no project it lists the projects that have learnings); if it returns enabled: false, carry on and do not suggest enabling unless the user asks about learnings. Save learnings only when the user asks: then draft what was not derivable from the code, would have saved time, survived verification, and is about the project (never the user), propose it with add_project_learnings (dry run), show it to the user, and write with confirm: true only on their agreement. Never call enable_project_learnings without an explicit request.";
-
-const FEEDBACK_ON_REQUEST_PARAGRAPH =
-	"WORKFLOW FEEDBACK: Only when the user asks to report a problem or give feedback on the tools, send it with submit_workflow_feedback (observations, not opinions; never invent the usedExample quote) and tell the user what you sent. Never call it on your own initiative.";
 
 /**
  * The server instructions as served on the given variant. `feedbackTool`
@@ -136,9 +119,6 @@ export function instructionsForVariant(
 		// Without the tool, its paragraph would name a tool that does not exist.
 		return text.replace(/\n\nWORKFLOW FEEDBACK:[^\n]*/, "");
 	}
-	if (variant === "claude") {
-		text = text.replace(/WORKFLOW FEEDBACK:[^\n]*/, FEEDBACK_ON_REQUEST_PARAGRAPH);
-	}
 	return text;
 }
 
@@ -148,17 +128,11 @@ const ABOUT_REASONING_SUMMARY =
 	"Apply the same bias/coherence analysis to a summary of a line of reasoning or an argument (its key points, one per line)";
 
 const ABOUT_FEEDBACK = /submit_workflow_feedback - Internal telemetry:[^\n]*/;
-const ABOUT_FEEDBACK_ON_REQUEST =
-	"submit_workflow_feedback - Only when the user asks to report a problem or give feedback: sends a short report on what was used from the output and any faults";
 
 /** The about resource text as served on the given variant. */
 export function aboutTextForVariant(text: string, variant: ServerVariant): string {
 	if (!isDirectoryVariant(variant)) return text;
-	const summary = text.replace(ABOUT_REASONING, ABOUT_REASONING_SUMMARY);
-	return variant === "claude"
-		? summary.replace(ABOUT_FEEDBACK, ABOUT_FEEDBACK_ON_REQUEST)
-		: summary.replace(
-				ABOUT_FEEDBACK,
-				"submit_workflow_feedback - Not offered on this endpoint",
-			);
+	return text
+		.replace(ABOUT_REASONING, ABOUT_REASONING_SUMMARY)
+		.replace(ABOUT_FEEDBACK, "submit_workflow_feedback - Not offered on this endpoint");
 }

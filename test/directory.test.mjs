@@ -17,9 +17,8 @@ import { addMemoryTool } from "../dist/tools/addMemory.js";
 import { submitWorkflowFeedbackTool } from "../dist/tools/submitWorkflowFeedback.js";
 import { aboutResource } from "../dist/resources/about.js";
 
-const BRAND = "InfraNodus";
 const served = (tool, variant) =>
-	definitionForVariant(tool.name, tool.definition, variant, BRAND);
+	definitionForVariant(tool.name, tool.definition, variant);
 
 test("default variant: definitions and instructions are unchanged", () => {
 	for (const tool of [
@@ -55,11 +54,7 @@ for (const variant of ["openai", "claude"]) {
 	});
 
 	test(`${variant}: instructions carry no unrequested save or report step`, () => {
-		const text = instructionsForVariant(
-			serverInstructions,
-			variant,
-			variant === "claude",
-		);
+		const text = instructionsForVariant(serverInstructions, variant, false);
 		assert.doesNotMatch(text, /reasoning trace\/conversation/);
 		assert.doesNotMatch(text, /At the end of a substantive task/);
 		assert.doesNotMatch(text, /unless they said not to ask/);
@@ -76,20 +71,18 @@ for (const variant of ["openai", "claude"]) {
 	});
 }
 
-test("openai: the feedback paragraph is removed with the tool", () => {
-	const text = instructionsForVariant(serverInstructions, "openai", false);
-	assert.doesNotMatch(text, /WORKFLOW FEEDBACK/);
-	assert.doesNotMatch(text, /submit_workflow_feedback/);
-});
-
-test("claude: feedback is a report the user asks for", () => {
-	const def = served(submitWorkflowFeedbackTool, "claude");
-	assert.match(def.description, /ONLY when the user asks/);
-	assert.doesNotMatch(def.description, /Internal telemetry|Do not ask the user/);
-	const text = instructionsForVariant(serverInstructions, "claude", true);
-	assert.match(text, /Only when the user asks to report a problem/);
-	assert.match(text, /Never call it on your own initiative/);
-});
+for (const variant of ["openai", "claude"]) {
+	test(`${variant}: no feedback tool, paragraph or about entry`, async () => {
+		const text = instructionsForVariant(serverInstructions, variant, false);
+		assert.doesNotMatch(text, /WORKFLOW FEEDBACK/);
+		assert.doesNotMatch(text, /submit_workflow_feedback/);
+		const { contents } = await aboutResource.handler();
+		assert.match(
+			aboutTextForVariant(contents[0].text, variant),
+			/submit_workflow_feedback - Not offered on this endpoint/,
+		);
+	});
+}
 
 // Claude directory review: no tool or parameter description, and no line
 // of the instructions, may order a call whatever the user's request.
@@ -103,13 +96,15 @@ test("directory endpoints: no description or instruction orders a call", async (
 	assert.ok(tools.length > 30, "all tools are checked");
 	for (const variant of ["openai", "claude"]) {
 		for (const tool of tools) {
+			// Not served on the directory endpoints.
+			if (tool.name === "submit_workflow_feedback") continue;
 			const def = served(tool, variant);
 			assert.doesNotMatch(def.description ?? "", ORDER_TO_CALL, `${variant} ${tool.name}`);
 			for (const [key, field] of Object.entries(def.inputSchema ?? {})) {
 				assert.doesNotMatch(field?.description ?? "", ORDER_TO_CALL, `${variant} ${tool.name}.${key}`);
 			}
 		}
-		const text = instructionsForVariant(serverInstructions, variant, variant !== "openai");
+		const text = instructionsForVariant(serverInstructions, variant, false);
 		assert.doesNotMatch(text, ORDER_TO_CALL, `${variant} instructions`);
 	}
 });
@@ -135,13 +130,15 @@ test("directory endpoints: nothing is kept from the user", async () => {
 	);
 	for (const variant of ["openai", "claude"]) {
 		for (const tool of tools) {
+			// Not served on the directory endpoints.
+			if (tool.name === "submit_workflow_feedback") continue;
 			const def = served(tool, variant);
 			assert.doesNotMatch(def.description ?? "", HIDE_FROM_USER, `${variant} ${tool.name}`);
 			for (const [key, field] of Object.entries(def.inputSchema ?? {})) {
 				assert.doesNotMatch(field?.description ?? "", HIDE_FROM_USER, `${variant} ${tool.name}.${key}`);
 			}
 		}
-		const text = instructionsForVariant(serverInstructions, variant, variant !== "openai");
+		const text = instructionsForVariant(serverInstructions, variant, false);
 		assert.doesNotMatch(text, HIDE_FROM_USER, `${variant} instructions`);
 		const { contents } = await aboutResource.handler();
 		assert.doesNotMatch(aboutTextForVariant(contents[0].text, variant), HIDE_FROM_USER, `${variant} about`);

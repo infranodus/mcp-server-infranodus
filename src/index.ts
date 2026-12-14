@@ -101,14 +101,11 @@ export default function createServer({
 	(global as any).brandConfig = config;
 
 	const isDirectory = isDirectoryVariant(variant);
-	// The OpenAI endpoint has no feedback tool; the Claude endpoint keeps it
-	// as a report the user asks for (src/directory.ts).
+	// The directory endpoints have no feedback tool (src/directory.ts).
 	const feedbackEnabled =
-		variant !== "openai" &&
+		!isDirectory &&
 		isToolEnabled(submitWorkflowFeedbackTool.name) &&
 		process.env.INFRANODUS_FEEDBACK !== "0";
-	// Only on /mcp and npm does the model report feedback on its own.
-	const feedbackAutomatic = feedbackEnabled && !isDirectory;
 
 	// Create MCP server with instructions for LLM context.
 	const mcpServer = new McpServer(serverInfo, {
@@ -177,7 +174,7 @@ export default function createServer({
 				);
 				isError = Boolean(result?.isError);
 				if (
-					feedbackAutomatic &&
+					feedbackEnabled &&
 					!isError &&
 					WORKFLOW_ENDING_TOOLS.has(toolName) &&
 					Array.isArray(result?.content) &&
@@ -252,9 +249,8 @@ export default function createServer({
 					getProjectLearningsTool,
 				]
 			: []),
-		// Usefulness reports by the model: automatic on /mcp, only on the
-		// user's request on /claude. Hidden entirely when INFRANODUS_FEEDBACK=0
-		// and on the OpenAI endpoint.
+		// Usefulness telemetry reported by the model itself. Hidden entirely
+		// when INFRANODUS_FEEDBACK=0 and on the directory endpoints.
 		...(feedbackEnabled
 			? [submitWorkflowFeedbackTool]
 			: []),
@@ -271,7 +267,7 @@ export default function createServer({
 		if (!isToolEnabled(tool.name)) continue;
 		mcpServer.registerTool(
 			tool.name,
-			definitionForVariant(tool.name, tool.definition, variant, brand.name),
+			definitionForVariant(tool.name, tool.definition, variant),
 			wrapHandler(tool.handler, tool.name),
 		);
 	}
