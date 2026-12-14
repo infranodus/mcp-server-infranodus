@@ -102,9 +102,8 @@ export type FetchUrlContentAsTextResult =
 	| { ok: false; error: string };
 
 /**
- * Fetches content from a URL via /convert/url (the app reads the page with
- * its content service) and retries once if the first answer has no usable
- * text. Returns extracted text by content type (all, header tags, link tags).
+ * Fetches content from a URL via /convert/url and retries once if the first
+ * answer has no usable text. Returns extracted text by content type (all, header tags, link tags).
  */
 export async function fetchUrlContentAsText(
 	url: string,
