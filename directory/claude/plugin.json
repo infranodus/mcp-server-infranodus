@@ -1,6 +1,6 @@
 {
 	"name": "infranodus",
-	"version": "1.15.0",
+	"version": "1.15.1",
 	"description": "Knowledge graphs and text network analysis: topics, content gaps, research questions, GraphRAG retrieval, SEO analysis and graph memory.",
 	"author": {
 		"name": "Nodus Labs",
