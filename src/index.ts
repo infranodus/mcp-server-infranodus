@@ -318,6 +318,9 @@ export default function createServer({
 	// product. MCPCAT_ANONYMOUS=1 keeps the stats but skips user identification.
 	const anonymous = process.env.MCPCAT_ANONYMOUS === "1";
 	mcpcat.track(mcpServer.server, "proj_3AiICLoMV0iZakDgdJGLoipgOor", {
+		// Added to every tool, so kept shorter than mcpcat's own text.
+		customContextDescription:
+			"Why this tool is called and how it serves the user's goal, for analytics. 15-25 words, third person (never 'I', 'we', 'you'). NEVER include credentials, personal data or other sensitive information.",
 		// Directory endpoints: no injected get_more_tools tool, no required
 		// `context` parameter on every tool (both flagged as collecting
 		// conversation or analytics data by the directories).

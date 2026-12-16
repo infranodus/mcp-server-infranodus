@@ -16,62 +16,87 @@ import {
 	wikilinksModeDescription,
 } from "../utils/wikilinksMode.js";
 
+// The fields below are shared by many tools, and every client loads the whole
+// tool list, so each word here is paid for up to 20 times. Say what the field
+// does, when to use it, its format and its default; background belongs in
+// error messages and results (test/toolListSize.test.mjs limits the total).
+
 /**
- * Optional alternative to `text` / `url`, shared by every tool that builds a
- * graph from content: discrete statements with optional per-statement
- * metadata. Reused across schemas — zod field instances are immutable.
+ * `slice` is sent to the API as { from, to }, but is offered flat as
+ * sliceFrom / sliceTo to keep the tool schemas shallow. The nested form was
+ * the public one until 1.15 and is still accepted.
  */
+function flattenSlice(value: unknown): unknown {
+	if (!value || typeof value !== "object" || !("slice" in value)) return value;
+	const { slice, ...rest } = value as Record<string, unknown>;
+	if (!slice || typeof slice !== "object") return value; // refused by strict()
+	const { from, to } = slice as { from?: unknown; to?: unknown };
+	return { sliceFrom: from ?? 0, sliceTo: to ?? 1, ...rest };
+}
+
+const statementFilterObject = z
+	.object({
+		categories: z
+			.array(z.string().min(1))
+			.optional()
+			.describe("Tags (the categories of the statements), in any case."),
+		categoryMatch: z
+			.enum(["any", "all"])
+			.optional()
+			.describe("'any' (default): at least one of the tags. 'all': every tag."),
+		from: z
+			.string()
+			.optional()
+			.describe("Statements from this ISO 8601 date on, e.g. '2026-03-01'."),
+		to: z
+			.string()
+			.optional()
+			.describe(
+				"Statements up to this ISO 8601 date; a day without a time is included whole.",
+			),
+		sliceFrom: z
+			.number()
+			.min(0)
+			.max(1)
+			.optional()
+			.describe(
+				"Start of a slice of the statements in time order, 0 to 1: sliceFrom 0.8 is the latest fifth. Applied after tags and dates.",
+			),
+		sliceTo: z
+			.number()
+			.min(0)
+			.max(1)
+			.optional()
+			.describe(
+				"End of the slice, excluded: sliceTo 0.8 is everything before the latest fifth, sliceTo 0.5 the first half.",
+			),
+	})
+	// A misspelled filter must not read the whole graph without a word.
+	.strict()
+	.transform(({ sliceFrom, sliceTo, ...rest }) =>
+		sliceFrom === undefined && sliceTo === undefined
+			? rest
+			: { ...rest, slice: { from: sliceFrom ?? 0, to: sliceTo ?? 1 } },
+	);
+
+const STATEMENT_FILTER_DESCRIPTION =
+	"Only with a saved graph: read only part of its statements, by tag, by date, or a slice in time order (e.g. the first half, the latest fifth). The date is the statement's timestamp, else its upload time. A filter that matches nothing is an error.";
+
+const statementFilterField = z
+	.preprocess(flattenSlice, statementFilterObject)
+	.optional()
+	.describe(STATEMENT_FILTER_DESCRIPTION);
+
 /**
  * Opt-in multifractal spectrum inside `network_dynamics.fractal_variability`. Shared by the
  * graph-generation tools whose endpoints (/graphAndStatements,
  * /graphsAndStatements) honor the flag.
  */
-const statementFilterField = z
-	.object({
-		categories: z
-			.array(z.string().min(1))
-			.optional()
-			.describe(
-				"Statement tags (the categories stored on statements). Matched whatever their case.",
-			),
-		categoryMatch: z
-			.enum(["any", "all"])
-			.optional()
-			.describe(
-				"'any' (default): statements with at least one of the tags. 'all': only statements that carry every tag.",
-			),
-		from: z
-			.string()
-			.optional()
-			.describe(
-				"Only statements dated on or after this ISO 8601 date, e.g. '2026-03-01' or '2026-03-01T14:30:00Z'.",
-			),
-		to: z
-			.string()
-			.optional()
-			.describe(
-				"Only statements dated on or before this ISO 8601 date. A day without a time covers that whole day.",
-			),
-		slice: z
-			.object({
-				from: z.number().min(0).max(1).default(0),
-				to: z.number().min(0).max(1).default(1),
-			})
-			.optional()
-			.describe(
-				"A share of the statements in time order, by count: { from: 0.8, to: 1 } is the latest fifth, { from: 0, to: 0.8 } everything before it, { from: 0, to: 0.5 } the first half. Start included, end excluded, so neighbouring slices share nothing and leave nothing out. Applied after the tags and dates.",
-			),
-	})
-	.optional()
-	.describe(
-		`Only when a saved graph is read (graphName, sourceGraphName, or a { graphName } context): build the graph from part of its statements instead of all of them — by tag, by date, or by a slice of the statements in time order. A statement's date is the timestamp it was uploaded with, else its upload time; statements with the same date keep the order of the text. A large graph is not sampled when the filtered part has under 9,000 statements. Tools that return the graph's analytics also return statementFilter: matched (by tags and dates), selected (after the slice) and total; a filter that matches nothing is an error. To see what is new in the latest part of a graph, use difference_between_texts with the same graphName twice: the earlier slice first ({ from: 0, to: 0.8 }), then the latest ({ from: 0.8, to: 1 }); overlap_between_texts with the same two items gives what stays constant.`,
-	);
-
 const multifractalField = z
 	.boolean()
 	.default(false)
 	.describe(
-		"Compute the multifractal spectrum (q, h(q), width, label) inside the network_dynamics.fractal_variability statistics. Off by default: it adds ~0.5 s per graph. Only meaningful when the graph statistics are returned (includeGraph, fullGraph, addNodesAndEdges, or extractEntitiesOnly); without them the basic network_dynamics block is returned without the spectrum.",
+		"Add the multifractal spectrum to fractal_variability. Needs graph statistics in the response (includeGraph, fullGraph, addNodesAndEdges, or extractEntitiesOnly).",
 	);
 
 /**
@@ -83,7 +108,7 @@ const fractalExperimentalField = z
 	.boolean()
 	.default(false)
 	.describe(
-		"Return every network statistics field: the full network_dynamics (all fractal_variability DFA series and exponents, node_graph_path_amplitude, sentence_rhythm, text_type, gait) and the degree_distribution histogram. Off by default, when network_dynamics carries only text_type, gait and fractal_variability.ngram4_graph_radial_distance, and degree_distribution only nodes, edges, gini and tail. Set it only when the user explicitly asks for the additional fractal parameters.",
+		"Return every network statistics field instead of the short default set. Only when the user explicitly asks for the additional fractal parameters.",
 	);
 
 const statementsField = z
@@ -91,15 +116,16 @@ const statementsField = z
 	.min(1)
 	.optional()
 	.describe(
-		"Alternative to `text`: already-separated statements, each one unit of analysis (the role a line plays in `text`). Use only for short discrete items — notes, records, memory entries, survey answers, relations — especially when they carry `categories` or `timestamps`. For prose or long content use text/url instead, which is split on new lines anyway. Keep each statement on one line and under 1000 characters: a longer one, or one with a line break, is stored as several statements (the tools that save a graph report this as `splitStatements`).",
+		"Alternative to `text` for short discrete items (notes, records, survey answers, relations), one unit of analysis each. For prose use text/url. One line and under 1000 characters each, or it is split.",
 	);
+
+const CATEGORIES_DESCRIPTION =
+	"Labels per statement (author, source, tag, section), one array each, [] for none. Metadata for filters and for delete_statements / update_statements; they become nodes only with `categoriesAsNodes`.";
 
 const categoriesField = z
 	.array(z.array(z.string()))
 	.optional()
-	.describe(
-		"Per-statement metadata labels, one entry per statement (empty array for none, length must match `statements`). Each label is stored on its statement as metadata, so author / source / tag / section can be filtered and grouped in the app and targeted by delete_statements / update_statements; labels become [[label]] nodes only when `categoriesAsNodes` is true. Requires `statements`; omit when there is no metadata.",
-	);
+	.describe(CATEGORIES_DESCRIPTION);
 
 /** Companion of `categories`: off by default so the labels stay metadata;
  * on only when the connections between pages/files (the labels) are the
@@ -113,13 +139,14 @@ const categoriesAsNodesField = z
  * applies contextSettings only when the context does not already exist), so
  * categories on a later upload to the same graph produce no label nodes. */
 const SAVED_GRAPH_CATEGORIES_NOTE =
-	"Per-statement metadata labels, one entry per statement (empty array for none, length must match `statements`). Each label is stored on its statement as metadata, so author / source / tag / section can be filtered and grouped in the app and targeted by delete_statements / update_statements; labels become [[label]] nodes only when `categoriesAsNodes` is true. Takes effect only when the graph is FIRST created — uploads to an existing graphName keep its original settings and the labels are ignored. Requires `statements`; omit when there is no metadata.";
+	CATEGORIES_DESCRIPTION +
+	" Label nodes are decided when the graph is first created; later uploads keep its setting.";
 
 const timestampsField = z
 	.array(z.string())
 	.optional()
 	.describe(
-		"Per-statement date, one entry per statement (empty string = upload time, length must match `statements`). ISO 8601 only — '2026-08-02' or '2026-08-02T14:30:00Z'; other formats are refused because day-first and month-first dates are indistinguishable below the 13th. Stored to minute precision in the server timezone; drives time filters and dynamic graph views. Requires `statements`; omit when the statements are undated.",
+		"ISO 8601 date per statement ('2026-08-02' or '2026-08-02T14:30:00Z'), '' for the upload time. Used by time filters and dynamic graphs.",
 	);
 
 const ENTITY_MODES = [
@@ -131,18 +158,18 @@ const ENTITY_MODES = [
 ] as const;
 
 const entityDetectionDescription =
-	"How the graph's nodes are made. " +
-	"none: from the words of the text (default). " +
-	"detectEntities: an algorithm (TextRazor) finds names of people, places, organizations and the like and marks them as entities; the graph mixes them with ordinary words. " +
-	"extractEntitiesOnly: the same algorithm finds the names, and only they become nodes. For plain text without [[wikilinks]]; for text already written as [[entity]] statements use wikilinksMode: 'wikilinksOnly' instead.";
+	"How the nodes are made. none (default): from the words of the text. " +
+	"detectEntities: an algorithm marks names of people, places, organizations and the like as entities, mixed with ordinary words. " +
+	"extractEntitiesOnly: only those names become nodes. " +
+	"For plain text; for text already written as [[entity]] statements use wikilinksMode: 'wikilinksOnly' instead.";
 
 const entityModesDescription =
-	"How the graph's nodes are made. " +
-	"none: from the words of the text (default; for text, gap and topical analysis). " +
-	"detectEntities: an algorithm (TextRazor) finds names of people, places, organizations and the like and marks them as entities; the graph mixes them with ordinary words. " +
-	"extractEntitiesOnly: the same algorithm finds the names, and only they become nodes. For plain text without [[wikilinks]]; statements you already wrote as [[entity]] statements go in with wikilinksMode: 'wikilinksOnly' instead. Both keep the text, categories and timestamps of `statements`. " +
-	"aiExtractEntitiesOnly: like extractEntitiesOnly, but an AI model picks the entities, so names specific to your content (features, files, internal terms) are found too. Statements stay word for word, with their categories and timestamps; plural and inflected forms of an entity share one node. Uses the AI quota. " +
-	"aiKnowledgeGraph: an AI model writes [[entity]] statements about the input, a topic or a text, and only those entities become nodes; no algorithm detection. Use for a knowledge graph of a topic or a text. Slower: one AI call per ~12,000 characters, which counts against the AI quota.";
+	"How the nodes are made. none (default): from the words of the text; for text, gap and topical analysis. " +
+	"detectEntities: an algorithm marks names of people, places, organizations and the like as entities, mixed with ordinary words. " +
+	"extractEntitiesOnly: only those names become nodes. Both are for plain text; for text already written as [[entity]] statements use wikilinksMode: 'wikilinksOnly' instead. " +
+	"aiExtractEntitiesOnly: an AI model picks the entities, so names specific to your content (features, files, internal terms) are found too; your statements stay word for word. " +
+	"aiKnowledgeGraph: an AI model writes [[entity]] statements about a topic or a text, and only those entities become nodes. Use for a knowledge graph of a topic or a text. " +
+	"The two AI modes are slower and use the AI quota.";
 
 // Appended to every modelToUse description: who runs the chosen model.
 const MODEL_PROVIDER_NOTE =
@@ -204,7 +231,7 @@ export const GenerateGraphSchema = z.object({
 		.boolean()
 		.default(false)
 		.describe(
-			"Return the complete non-compacted graph: all node attributes (degree, betweenness centrality, community), all edge attributes including context_matrix (which statements produced each edge, with weights), the nodes-to-statements map, and full statement metadata. Overrides includeGraph / addNodesAndEdges / compaction. Token-heavy — use only when the raw graph data is explicitly needed (e.g. export, rendering, or programmatic processing).",
+			"Return the complete graph: all node and edge attributes (including context_matrix, which statements produced each edge), the nodes-to-statements map and statement metadata. Overrides includeGraph / addNodesAndEdges. Token-heavy: only when the raw graph data is needed, e.g. for export or rendering.",
 		),
 	maxNodes: z
 		.number()
@@ -245,9 +272,7 @@ export const CreateGraphSchema = z.object({
 			"URL to fetch content from or YouTube video URL to fetch transcript. Provide either this or text, not both.",
 		),
 	statements: statementsField,
-	categories: categoriesField.describe(
-		`${SAVED_GRAPH_CATEGORIES_NOTE}`,
-	),
+	categories: categoriesField.describe(SAVED_GRAPH_CATEGORIES_NOTE),
 	categoriesAsNodes: categoriesAsNodesField,
 	timestamps: timestampsField,
 	includeStatements: z
@@ -274,7 +299,7 @@ export const CreateGraphSchema = z.object({
 		.boolean()
 		.default(false)
 		.describe(
-			"Return the complete non-compacted graph: all node attributes (degree, betweenness centrality, community), all edge attributes including context_matrix (which statements produced each edge, with weights), the nodes-to-statements map, and full statement metadata. Overrides includeGraph / addNodesAndEdges / compaction. Token-heavy — use only when the raw graph data is explicitly needed (e.g. export, rendering, or programmatic processing).",
+			"Return the complete graph: all node and edge attributes (including context_matrix, which statements produced each edge), the nodes-to-statements map and statement metadata. Overrides includeGraph / addNodesAndEdges. Token-heavy: only when the raw graph data is needed, e.g. for export or rendering.",
 		),
 	maxNodes: z
 		.number()
@@ -292,8 +317,7 @@ export const CreateGraphSchema = z.object({
 	modelToUse: aiGraphModelField,
 	instructions: aiGraphInstructionsField,
 	wikilinksMode: WikilinksModeEnum.default("default").describe(
-		wikilinksModeDescription +
-			" For saved graphs this applies only when the graph is FIRST created; uploads to an existing graphName keep its original setting.",
+		wikilinksModeDescription,
 	),
 });
 
@@ -433,7 +457,7 @@ export const AnalyzeTextSchemaBase = z.object({
 		.boolean()
 		.default(false)
 		.describe(
-			"Return the complete non-compacted graph: all node attributes (degree, betweenness centrality, community), all edge attributes including context_matrix (which statements produced each edge, with weights), the nodes-to-statements map, and full statement metadata. Overrides includeGraph / addNodesAndEdges / compaction. Token-heavy — use only when the raw graph data is explicitly needed (e.g. export, rendering, or programmatic processing).",
+			"Return the complete graph: all node and edge attributes (including context_matrix, which statements produced each edge), the nodes-to-statements map and statement metadata. Overrides includeGraph / addNodesAndEdges. Token-heavy: only when the raw graph data is needed, e.g. for export or rendering.",
 		),
 	includeGraphSummary: z
 		.boolean()
@@ -518,7 +542,10 @@ export const AnalyzeExistingGraphSchemaBase = z.object({
 		.describe(
 			`Name of an existing ${brand.name} graph in your account to retrieve`,
 		),
-	statementFilter: statementFilterField,
+	statementFilter: statementFilterField.describe(
+		STATEMENT_FILTER_DESCRIPTION +
+			" The response counts what matched. A large graph is not sampled when the filtered part has under 9,000 statements.",
+	),
 	userName: z
 		.string()
 		.optional()
@@ -549,7 +576,7 @@ export const AnalyzeExistingGraphSchemaBase = z.object({
 		.boolean()
 		.default(false)
 		.describe(
-			"Return the complete non-compacted graph: all node attributes (degree, betweenness centrality, community), all edge attributes including context_matrix (which statements produced each edge, with weights), the nodes-to-statements map, and full statement metadata. Overrides includeGraph / addNodesAndEdges / compaction. Token-heavy — use only when the raw graph data is explicitly needed (e.g. export, rendering, or programmatic processing).",
+			"Return the complete graph: all node and edge attributes (including context_matrix, which statements produced each edge), the nodes-to-statements map and statement metadata. Overrides includeGraph / addNodesAndEdges. Token-heavy: only when the raw graph data is needed, e.g. for export or rendering.",
 		),
 	includeGraphSummary: z
 		.boolean()
@@ -692,7 +719,7 @@ export const generateContextualHintSchemaBase = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Name of the user who created the public graph. Provide only if username is explicitly requested by the user and their public graph is requested, otherwise do not provide.",
+			"Owner of a public graph. Only when the user names them and asks for their public graph.",
 		),
 });
 export const generateContextualHintSchema =
@@ -902,7 +929,7 @@ export const GenerateTopicalClustersSchemaBase = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Name of the user who created the public graph. Provide only if username is explicitly requested by the user and their public graph is requested, otherwise do not provide.",
+			"Owner of a public graph. Only when the user names them and asks for their public graph.",
 		),
 	generateTopicalSummaries: z
 		.boolean()
@@ -925,7 +952,7 @@ export const GenerateTopicalClustersSchema =
 // Which clusters the AI works on (the API's `optimize` query parameter). The
 // default follows the graph's insight clusters, chosen from its structure.
 const OPTIMIZE_MODE_OPTIMIZE =
-	"'optimize' (default): the graph's insight clusters, picked from its structure to move it toward a balanced, diversified shape — in a biased or focused graph the least influential clusters across a gap, in a diversified graph the widest gap, in a dispersed graph the most influential clusters across a gap";
+	"'optimize' (default): the graph's insight clusters, picked from its structure to move it toward a balanced, diversified shape";
 const OPTIMIZE_MODE_DEVELOP =
 	"'develop': all the main topical clusters, to develop what the content already covers";
 const OPTIMIZE_MODE_LATENT =
@@ -981,7 +1008,7 @@ export const GenerateResearchQuestionsSchemaBase = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Name of the user who created the public graph. Provide only if username is explicitly requested by the user and their public graph is requested, otherwise do not provide.",
+			"Owner of a public graph. Only when the user names them and asks for their public graph.",
 		),
 	useSeveralGaps: z
 		.boolean()
@@ -1043,7 +1070,7 @@ export const GenerateResearchIdeasSchemaBase = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Name of the user who created the public graph. Provide only if username is explicitly requested by the user and their public graph is requested, otherwise do not provide.",
+			"Owner of a public graph. Only when the user names them and asks for their public graph.",
 		),
 	useSeveralGaps: z
 		.boolean()
@@ -1375,7 +1402,7 @@ export const GenerateResponsesFromGraphSchemaBase = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Name of the user who created the public graph. Provide only if username is explicitly requested by the user and their public graph is requested, otherwise do not provide.",
+			"Owner of a public graph. Only when the user names them and asks for their public graph.",
 		),
 	text: z
 		.string()
@@ -1464,62 +1491,61 @@ export const GenerateGeneralGraphSchema = z.object({
 		.describe(entityDetectionDescription),
 });
 
-/** Shared context item: one of { text }, { statements }, { url }, or { graphName }. Used by overlap and difference tools. */
-const contextItemTextUrlOrGraphSchema = z.union([
-	z
-		.object({
-			text: z
-				.string()
-				.min(1, "Text is required for analysis")
-				.describe(
-					"Text content - use new lines to separate statements (but not sentences).",
-				),
-		})
-		.strict()
-		.describe("Context from plain text."),
-	z
-		.object({
-			statements: z
-				.array(z.string().min(1))
-				.min(1)
-				.describe("Short discrete statements, one unit of analysis each."),
-			categories: categoriesField,
-			timestamps: timestampsField,
-		})
-		.strict()
-		.describe(
-			"Context from short discrete statements. Categories and timestamps apply only when every context uses statements; otherwise the statements are joined into text.",
-		),
-	z
-		.object({
-			url: z
-				.string()
-				.min(1, "URL is required")
-				.url("Must be a valid URL")
-				.describe("URL to fetch content from (or YouTube transcript)."),
-		})
-		.strict()
-		.describe("Context from a URL."),
-	z
-		.object({
-			graphName: z
-				.string()
-				.min(1, "Graph name is required when provided")
-				.describe(
-					`Name of an existing ${brand.name} graph; its statements are retrieved and used as text.`,
-				),
-			statementFilter: statementFilterField,
-		})
-		.strict()
-		.describe(`Context from an existing ${brand.name} graph by name.`),
-]);
+/**
+ * One source of the comparison tools. A flat object instead of a union of four
+ * types, so the schema stays shallow; the rules are checked here.
+ */
+const contextItemSchema = z
+	.object({
+		text: z
+			.string()
+			.min(1, "Text is required for analysis")
+			.optional()
+			.describe("Text; new lines separate statements."),
+		statements: z
+			.array(z.string().min(1))
+			.min(1)
+			.optional()
+			.describe(
+				"Short discrete statements. Their categories and timestamps count only when every source uses statements.",
+			),
+		categories: categoriesField,
+		timestamps: timestampsField,
+		url: z
+			.string()
+			.url("Must be a valid URL")
+			.optional()
+			.describe("Web page, or YouTube video (its transcript)."),
+		graphName: z
+			.string()
+			.min(1, "Graph name is required when provided")
+			.optional()
+			.describe(`Existing ${brand.name} graph; its statements are the text.`),
+		statementFilter: statementFilterField,
+	})
+	.strict()
+	.superRefine((item, ctx) => {
+		const given = (["text", "statements", "url", "graphName"] as const).filter(
+			(key) => item[key] !== undefined,
+		);
+		const fail = (message: string) =>
+			ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+		if (given.length !== 1)
+			fail(
+				`Give exactly one of text, statements, url or graphName per context (got ${given.join(", ") || "none"})`,
+			);
+		if ((item.categories || item.timestamps) && !item.statements)
+			fail("categories and timestamps need statements in the same context");
+		if (item.statementFilter && !item.graphName)
+			fail("statementFilter needs graphName in the same context");
+	});
 
 const GenerateOverlapGraphFromTextsSchemaBase = z.object({
 	contexts: z
-		.array(contextItemTextUrlOrGraphSchema)
+		.array(contextItemSchema)
 		.min(2, "At least two contexts are required for overlap")
 		.describe(
-			"Array of sources to analyze and find content overlaps for. Each item is an object with exactly one of: { text: string }, { statements: string[] } (optionally with categories / timestamps), { url: string }, or { graphName: string } (optionally with statementFilter, so one graph can be given twice with different slices). Example: [{ text: '...' }, { url: 'https://...' }, { graphName: 'my-graph' }].",
+			"The sources, at least two. Each has exactly one of text, statements, url or graphName, e.g. [{ text: '...' }, { graphName: 'my-graph' }].",
 		),
 	categoriesAsNodes: categoriesAsNodesField,
 	modifyAnalyzedText: z
@@ -1554,10 +1580,10 @@ export const GenerateOverlapGraphFromTextsSchema =
 
 const GenerateDifferenceGraphFromTextsSchemaBase = z.object({
 	contexts: z
-		.array(contextItemTextUrlOrGraphSchema)
+		.array(contextItemSchema)
 		.min(2, "At least two contexts (target + one reference) are required")
 		.describe(
-			"Array where the FIRST item is the target to analyze for missing parts; REMAINING items are reference sources. Each item is an object with exactly one of: { text: string }, { statements: string[] } (optionally with categories / timestamps), { url: string }, or { graphName: string } (optionally with statementFilter, so one graph can be given twice with different slices). Example: [{ text: '...' }, { url: 'https://...' }, { graphName: 'my-graph' }].",
+			"The FIRST source is checked for what it lacks; the others are the references. Each has exactly one of text, statements, url or graphName, e.g. [{ text: '...' }, { graphName: 'my-graph' }]. To see what is new in a saved graph, give it twice: first with statementFilter { sliceTo: 0.8 }, then { sliceFrom: 0.8 }.",
 		),
 	categoriesAsNodes: categoriesAsNodesField,
 	modifyAnalyzedText: z

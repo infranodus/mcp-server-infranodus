@@ -164,11 +164,17 @@ export async function resolveGraphInput(
 	};
 }
 
-export type ContextItem =
-	| { text: string }
-	| { url: string }
-	| { graphName: string; statementFilter?: StatementFilter }
-	| { statements: string[]; categories?: string[][]; timestamps?: string[] };
+/** One source: exactly one of text, statements, url or graphName is set
+ * (checked by contextItemSchema in schemas/index.ts). */
+export interface ContextItem {
+	text?: string;
+	url?: string;
+	graphName?: string;
+	statementFilter?: StatementFilter;
+	statements?: string[];
+	categories?: string[][];
+	timestamps?: string[];
+}
 
 type ResolvedItem =
 	| { text: string }
@@ -209,7 +215,7 @@ export async function resolveContexts(
 
 	for (let i = 0; i < items.length; i++) {
 		const item = items[i];
-		if ("statements" in item) {
+		if (item.statements !== undefined) {
 			const invalid = validateStatementsInput(
 				item.statements,
 				item.categories,
@@ -224,13 +230,13 @@ export async function resolveContexts(
 			});
 			continue;
 		}
-		if ("text" in item) {
+		if (item.text !== undefined) {
 			if (!item.text.trim())
 				return { ok: false, error: `Context at index ${i} has empty text.` };
 			resolved.push({ text: item.text });
 			continue;
 		}
-		if ("url" in item) {
+		if (item.url !== undefined) {
 			const result = await fetchUrlContentAsText(item.url);
 			if (!result.ok)
 				return {
@@ -245,7 +251,7 @@ export async function resolveContexts(
 			resolved.push({ text: result.contentText });
 			continue;
 		}
-		if ("graphName" in item) {
+		if (item.graphName !== undefined) {
 			const result = await fetchGraphTextByName(
 				item.graphName,
 				item.statementFilter,
