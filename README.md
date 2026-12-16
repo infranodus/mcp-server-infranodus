@@ -223,6 +223,7 @@ No tool publishes or shares a graph, makes it public, changes who can access it,
     - Include graph summaries for quick overviews of the knowledge structure
     - Optionally retrieve the full graph, statements, or extended analysis
     - When a search finds too few statements, widen it: `wikilinksMode` reads the saved graph in another node mode for one call ("saved" by default, "wikilinksAndConcepts", "wikilinksOnly", "plainText"), and `maxNodes` (150 by default, up to 1000) lets the prompt match less connected nodes. Both make no change to the graph; `get_node_neighborhood` takes `wikilinksMode` too
+    - `focus` picks which statements to prefer: `balanced` (default), `focused` for exact facts, `diverse` for overviews and connections between topics
     - Returns the statements that fit in a budget of 2,000 tokens by default, half of them the closest to the prompt in meaning and half the ones the graph links to them; `tokenBudget` sets another size and `topK` a fixed number of statements instead
     - Ideal for augmenting LLM responses with domain-specific knowledge
 

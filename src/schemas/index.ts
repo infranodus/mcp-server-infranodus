@@ -1275,6 +1275,12 @@ export const RetrieveContextForPromptFromGraphSchema = z.object({
 		.describe(
 			"How much text to return, in tokens (about 4 characters each): the best-matching statements that fit, at least 8, half of them the closest to the prompt in meaning and half the ones linked to them in the graph. Default 2000. Decides over topK when both are given. Raise it for a broad question on a large graph.",
 		),
+	focus: z
+		.enum(["balanced", "focused", "diverse"])
+		.default("balanced")
+		.describe(
+			"Which statements to prefer. balanced (default) for most questions: the closest to the prompt, with some that connect topics. focused for exact facts, names or numbers: only the closest. diverse for overviews, brainstorming or connections between topics: follows the graph further and prefers statements that bridge topics.",
+		),
 	wikilinksMode: SavedGraphWikilinksModeEnum.default("saved").describe(
 		savedGraphWikilinksModeDescription,
 	),
