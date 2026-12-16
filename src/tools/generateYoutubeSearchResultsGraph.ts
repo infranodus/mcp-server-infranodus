@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GenerateYoutubeSearchResultsGraphSchema } from "../schemas/index.js";
 import { makeInfraNodusRequest } from "../api/client.js";
 import { transformToStructuredOutput } from "../utils/transformers.js";
+import { errorCauseOf } from "../utils/errorCause.js";
 
 export const generateYoutubeSearchResultsGraphTool = {
 	name: "analyze_youtube_results",
@@ -71,7 +72,10 @@ export const generateYoutubeSearchResultsGraphTool = {
 					content: [
 						{
 							type: "text" as const,
-							text: JSON.stringify({ error: response.error }),
+							text: JSON.stringify({
+								error: response.error,
+								...errorCauseOf(response),
+							}),
 						},
 					],
 					isError: true,

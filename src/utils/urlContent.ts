@@ -1,4 +1,5 @@
 import { makeInfraNodusRequest } from "../api/client.js";
+import { errorCauseOf, messageWithCause } from "./errorCause.js";
 
 /** Parsed result from /convert/url */
 export interface UrlConvertResult {
@@ -87,7 +88,10 @@ export async function fetchUrlContent(
 	);
 	if (response && typeof response === "object" && "error" in response) {
 		throw new Error(
-			(response as { error?: string }).error ?? "Failed to fetch URL"
+			messageWithCause(
+				(response as { error?: string }).error ?? "Failed to fetch URL",
+				errorCauseOf(response)
+			)
 		);
 	}
 	return (response ?? {}) as Record<string, unknown>;
