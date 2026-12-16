@@ -133,18 +133,17 @@ export function isParentMode(mode: WikilinksMode | undefined): boolean {
 }
 
 export const categoriesAsNodesDescription =
-	"Show category labels as [[label]] nodes in the graph. Use only for large knowledge bases and Obsidian vaults where the connections between pages matter; otherwise keep false and the labels stay metadata (always on in the parent modes).";
+	"Show category labels as [[label]] nodes. Only for large knowledge bases and Obsidian vaults where the connections between pages matter; otherwise keep false.";
 
 export const wikilinksModeDescription =
-	"How [[wikilinks]] in the text become graph nodes. " +
-	"'default': wikilinks become [[entity]] nodes; statements that contain wikilinks use only those, statements without any are processed word-by-word. " +
-	"'wikilinksOnly': ONLY [[wikilinks]] become nodes, all other words are ignored; nearby wikilinks connect via a sliding co-occurrence window — use for entity/ontology/link statements like '[[alice]] works with [[bob]]' or '[[Page A]] links to [[Page B]]'. " +
-	"'obsidianStyle': like Obsidian's graph view — markdown headings set the parent page for the statements below them ('## [[Page A]]' or a plain '## Section Title'), and a line may override its parent with a '[[Parent Page]]: ' prefix (colon required); the parent becomes a [[page]] node connected to every concept of its statements, while concepts do NOT connect to each other (star topology around pages/sections). " +
-	"'parentAndConcepts': same heading/prefix parent contract, but concepts also keep their normal co-occurrence connections — best for mixed content (notes, docs, articles) where you want both section/page provenance and a real concept graph. " +
-	"'plainText': brackets are stripped and everything is processed as ordinary words. " +
-	"In all modes parent and wikilink nodes share the [[name]] namespace, so graphs remain comparable/mergeable. " +
-	"With `statements` + `categories` supplied directly, parent extraction is skipped and those categories are the parent labels ('obsidianStyle' still gives the star topology); in the other modes categories become nodes only when `categoriesAsNodes` is true. " +
-	"Takes effect when the graph is generated or first created; an existing saved graph keeps its original setting.";
+	"How [[wikilinks]] become nodes. " +
+	"'default': statements with wikilinks use only those, statements without any are processed word by word. " +
+	"'wikilinksOnly': only [[wikilinks]] become nodes and nearby ones connect; use for entity, ontology and link statements like '[[alice]] works with [[bob]]'. " +
+	"'obsidianStyle': headings ('## [[Page A]]' or '## Section') set the parent page of the lines below, and a '[[Page]]: ' prefix sets it for one line; the parent connects to every concept of its statements, concepts do not connect to each other. " +
+	"'parentAndConcepts': same parents, but concepts also connect to each other; best for notes, docs and articles where both sections and concepts matter. " +
+	"'plainText': brackets are ignored, everything is ordinary words. " +
+	"With `statements` + `categories` the categories are the parents. " +
+	"Applies when the graph is generated or first created; an existing saved graph keeps its setting.";
 
 const PARENT_PREFIX_RE = /^\s*\[\[([^\]]+)\]\]:\s*/;
 // Heading: 1-6 hashes followed by whitespace ("#tag" without a space is a

@@ -76,7 +76,7 @@ export const generateDifferenceGraphFromTextsTool = {
 	definition: {
 		title: "Generate Difference Knowledge Graph from Texts",
 		description:
-			`Extract the conceptial relations that are missing in the first text, url, or ${brand.name} graph but are present in the other texts`,
+			`Extract the conceptial relations that are missing in the first text, url, or ${brand.name} graph but are present in the other texts. Also shows what is new in the latest part of one saved graph: give the graph twice, the earlier slice first`,
 		inputSchema: GenerateDifferenceGraphFromTextsSchemaBase.shape,
 		annotations: {
 			readOnlyHint: true,
