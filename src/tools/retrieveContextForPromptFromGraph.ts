@@ -6,17 +6,6 @@ import { transformToGraphRagOutput } from "../utils/transformers.js";
 import { savedGraphWikilinksModeBody } from "../utils/wikilinksMode.js";
 import { statementFilterBody } from "../utils/statementFilter.js";
 
-// What each `focus` asks of the API; balanced is the API's own default.
-const FOCUS_QUERY: Record<string, Record<string, string>> = {
-	balanced: {},
-	focused: { rankBy: "similarity" },
-	diverse: {
-		retrieval: "similarity-graph-sim-span",
-		rankBy: "betweenness,gateway",
-		rankWeight: "0.25",
-	},
-};
-
 export const retrieveContextForPromptFromGraphTool = {
 	name: "retrieve_from_knowledge_base",
 	definition: {
@@ -47,7 +36,6 @@ export const retrieveContextForPromptFromGraphTool = {
 				// Without either the API returns what fits in its default token budget
 				...(params.topK ? { topK: String(params.topK) } : {}),
 				...(params.tokenBudget ? { tokenBudget: String(params.tokenBudget) } : {}),
-				...FOCUS_QUERY[params.focus ?? "balanced"],
 				// Without it the API keeps its default of 150 nodes.
 				...(params.maxNodes ? { maxnodes: String(params.maxNodes) } : {}),
 			});

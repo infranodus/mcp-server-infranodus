@@ -122,28 +122,3 @@ test(
 		},
 	),
 );
-
-test(
-	"retrieve_from_knowledge_base turns focus into the API's ordering",
-	withFetch(
-		() => [{ statements: [] }],
-		async (calls) => {
-			const ask = (focus) =>
-				run(
-					retrieveContextForPromptFromGraphTool,
-					RetrieveContextForPromptFromGraphSchema.parse({ graphName: "g", prompt: "p", ...(focus ? { focus } : {}) }),
-				);
-			await ask();
-			assert.equal(calls[0].query.has("rankBy"), false);
-			assert.equal(calls[0].query.has("retrieval"), false);
-			await ask("focused");
-			assert.equal(calls[1].query.get("rankBy"), "similarity");
-			assert.equal(calls[1].query.has("retrieval"), false);
-			await ask("diverse");
-			assert.equal(calls[2].query.get("retrieval"), "similarity-graph-sim-span");
-			assert.equal(calls[2].query.get("rankBy"), "betweenness,gateway");
-			assert.equal(calls[2].query.get("rankWeight"), "0.25");
-			assert.throws(() => RetrieveContextForPromptFromGraphSchema.parse({ graphName: "g", prompt: "p", focus: "wide" }));
-		},
-	),
-);
