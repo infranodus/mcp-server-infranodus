@@ -100,3 +100,25 @@ test(
 		},
 	),
 );
+
+test(
+	"retrieve_from_knowledge_base leaves the size to the API's token budget unless told otherwise",
+	withFetch(
+		() => [{ statements: [] }],
+		async (calls) => {
+			await run(
+				retrieveContextForPromptFromGraphTool,
+				RetrieveContextForPromptFromGraphSchema.parse({ graphName: "g", prompt: "p" }),
+			);
+			assert.equal(calls[0].query.has("topK"), false);
+			assert.equal(calls[0].query.has("tokenBudget"), false);
+			await run(
+				retrieveContextForPromptFromGraphTool,
+				RetrieveContextForPromptFromGraphSchema.parse({ graphName: "g", prompt: "p", tokenBudget: 4000 }),
+			);
+			assert.equal(calls[1].query.get("tokenBudget"), "4000");
+			assert.equal(calls[1].query.has("topK"), false);
+			assert.throws(() => RetrieveContextForPromptFromGraphSchema.parse({ graphName: "g", prompt: "p", tokenBudget: 50 }));
+		},
+	),
+);

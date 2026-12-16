@@ -33,7 +33,9 @@ export const retrieveContextForPromptFromGraphTool = {
 				includeGraphSummary: params.includeGraphSummary ? "true" : "false",
 				extendedGraphSummary: params.extendedGraphSummary ? "true" : "false",
 				hops: String(params.hops ?? 1),
-				topK: String(params.topK ?? 8),
+				// Without either the API returns what fits in its default token budget
+				...(params.topK ? { topK: String(params.topK) } : {}),
+				...(params.tokenBudget ? { tokenBudget: String(params.tokenBudget) } : {}),
 				// Without it the API keeps its default of 150 nodes.
 				...(params.maxNodes ? { maxnodes: String(params.maxNodes) } : {}),
 			});

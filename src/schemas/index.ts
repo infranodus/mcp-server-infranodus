@@ -1262,8 +1262,19 @@ export const RetrieveContextForPromptFromGraphSchema = z.object({
 		.int()
 		.min(1)
 		.max(50)
-		.default(8)
-		.describe("How many of the strongest matching relations (edges) to read statements from"),
+		.optional()
+		.describe(
+			"How many statements to return. Leave it out to get the statements that fit in tokenBudget instead, which is the default.",
+		),
+	tokenBudget: z
+		.number()
+		.int()
+		.min(200)
+		.max(8000)
+		.optional()
+		.describe(
+			"How much text to return, in tokens (about 4 characters each): the best-matching statements that fit, at least 8, half of them the closest to the prompt in meaning and half the ones linked to them in the graph. Default 2000. Decides over topK when both are given. Raise it for a broad question on a large graph.",
+		),
 	wikilinksMode: SavedGraphWikilinksModeEnum.default("saved").describe(
 		savedGraphWikilinksModeDescription,
 	),
