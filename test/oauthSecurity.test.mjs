@@ -130,7 +130,8 @@ describe("API key inside codes and tokens", () => {
 
 	test("a tampered encrypted key is rejected", () => {
 		const enc = provider.encryptApiKey(API_KEY);
-		const flipped = enc.slice(0, -2) + (enc.endsWith("A") ? "B" : "A") + enc.slice(-1);
+		const flipped = enc.slice(0, -2) + (enc.at(-2) === "A" ? "B" : "A") + enc.slice(-1);
+		assert.notEqual(flipped, enc);
 		assert.equal(provider.decryptApiKey(flipped), null);
 		assert.equal(provider.decryptApiKey("garbage"), null);
 	});
