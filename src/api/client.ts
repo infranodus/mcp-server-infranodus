@@ -1,6 +1,18 @@
 import { GraphResponse } from "../types/index.js";
-import { getConfig, getCurrentTool } from "./config-store.js";
+import { getCallOrigin, getConfig, getCurrentTool } from "./config-store.js";
 import { brandSource } from "../config/brand.js";
+
+/** Fields added to every request body, for the app's usage logs. */
+function loggingFields() {
+	const { modal, toolContext } = getCallOrigin();
+	const tool = getCurrentTool();
+	return {
+		modal,
+		source: brandSource(),
+		...(tool && { tool }),
+		...(toolContext && { toolContext }),
+	};
+}
 
 export async function makeInfraNodusRequest(
 	endpoint: string,
@@ -11,13 +23,7 @@ export async function makeInfraNodusRequest(
 	try {
 		const config = getConfig();
 
-		const tool = getCurrentTool();
-		const requestBody = {
-			...body,
-			modal: "mcp_server",
-			source: brandSource(),
-			...(tool && { tool }),
-		};
+		const requestBody = { ...body, ...loggingFields() };
 
 		const response = await fetch(`${config.apiBase}${endpoint}`, {
 			method,
@@ -61,7 +67,6 @@ export async function callMemoryEndpoint(
 	body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, any> }> {
 	const config = getConfig();
-	const tool = getCurrentTool();
 	const response = await fetch(`${config.apiBase}${endpoint}`, {
 		method: "POST",
 		headers: {
@@ -69,12 +74,7 @@ export async function callMemoryEndpoint(
 			Authorization: `Bearer ${config.apiKey}`,
 			"X-Infranodus-Client": "mcp-server",
 		},
-		body: JSON.stringify({
-			...body,
-			modal: "mcp_server",
-			source: brandSource(),
-			...(tool && { tool }),
-		}),
+		body: JSON.stringify({ ...body, ...loggingFields() }),
 	});
 	const text = await response.text();
 	let parsed: unknown;

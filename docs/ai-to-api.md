@@ -16,8 +16,10 @@ All of these tools hit a single endpoint through one helper,
   - `Content-Type: application/json`
   - `Authorization: Bearer <apiKey>`
 - **Body:** the JSON request body described below, **plus** an automatically
-  injected field `modal: "mcp_server"` added by `makeInfraNodusRequest()` to every
-  request. (So the field is present on the wire even though no tool sets it.)
+  injected field `modal` added by `makeInfraNodusRequest()` to every
+  request. It names the endpoint the call came through: `mcp_server` (`/mcp`),
+  `mcp_server_claude`, `mcp_server_openai` or `mcp_server_stdio` (npm). On `/mcp`
+  and npm the tool's `context` argument is sent too, as `toolContext`. (So the field is present on the wire even though no tool sets it.)
 
 If the response contains `entriesAndGraphOfContext`, the client unwraps it and
 returns that inner object; otherwise it returns the raw JSON.
@@ -232,7 +234,7 @@ except for `dryRun`.
 
 ## Notes / things to be aware of
 
-- Every body also carries `modal: "mcp_server"`, injected centrally in
+- Every body also carries `modal` (see above), injected centrally in
   `makeInfraNodusRequest()`. It is not visible in the per-tool code.
 - `aiTopics` is always sent as the **string** `"true"` (not a boolean), as are the
   other query-param flags.

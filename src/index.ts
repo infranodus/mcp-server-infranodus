@@ -73,6 +73,7 @@ import {
 } from "./utils/callTracking.js";
 import { validateApiKey } from "./auth/oauth-provider.js";
 import { elicitOnCallStream } from "./utils/elicitApproval.js";
+import { modalFor, trackCallOrigin } from "./utils/callOrigin.js";
 import {
 	type ServerVariant,
 	aboutTextForVariant,
@@ -88,6 +89,7 @@ export { configSchema };
 export default function createServer({
 	config,
 	variant = "default",
+	stdio = false,
 }: {
 	config: z.infer<typeof configSchema>;
 	/**
@@ -96,6 +98,8 @@ export default function createServer({
 	 * "default" (/mcp, npm) is what people install themselves.
 	 */
 	variant?: ServerVariant;
+	/** A local install (npm), logged apart from the hosted /mcp endpoint. */
+	stdio?: boolean;
 }) {
 	// Store config globally as fallback for STDIO mode (single-user)
 	(global as any).brandConfig = config;
@@ -317,6 +321,12 @@ export default function createServer({
 	// Usage telemetry (which tools are called) via mcpcat, used to improve the
 	// product. MCPCAT_ANONYMOUS=1 keeps the stats but skips user identification.
 	const anonymous = process.env.MCPCAT_ANONYMOUS === "1";
+	// The app's logs are per user, so the call's context stays out of them when
+	// the user opted out of identification.
+	trackCallOrigin(mcpServer.server, {
+		modal: modalFor(variant, stdio),
+		includeContext: !isDirectory && !anonymous,
+	});
 	mcpcat.track(mcpServer.server, "proj_3AiICLoMV0iZakDgdJGLoipgOor", {
 		// Added to every tool, so kept shorter than mcpcat's own text.
 		customContextDescription:
@@ -377,7 +387,7 @@ async function main() {
 	}
 
 	// Create server with config
-	const server = createServer({ config });
+	const server = createServer({ config, stdio: true });
 
 	// Create STDIO transport
 	const transport = new StdioServerTransport();
