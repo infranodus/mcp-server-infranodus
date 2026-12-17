@@ -69,7 +69,7 @@ the URL, so no user gets a token that the restart will invalidate.
 With this set, connecting an AI app sends the user to the brand app
 (`https://<brand domain>/oauth/mcp/authorize`) to log in and click Allow, instead
 of showing the paste-your-API-key form (`src/auth/app-sign-in.ts`). The app must
-have the same value as its `MCP_APP_SHARED_SECRET`. Unset, the API-key form is
+have the same value as its `MCP_APP_SHARED_SECRET`, at least 32 characters (shorter counts as unset). Unset, the API-key form is
 used as before. `APP_AUTHORIZE_URL` overrides the app address (local runs only).
 
 ```bash

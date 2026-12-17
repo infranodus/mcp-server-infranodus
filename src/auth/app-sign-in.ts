@@ -25,7 +25,17 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { brand } from "../config/brand.js";
 
-const SHARED_SECRET = process.env.MCP_APP_SHARED_SECRET;
+// Anyone can get a signed request from /oauth/authorize, so a short secret could be
+// guessed offline from one; treat it as unset (the same rule as the app).
+const MIN_SHARED_SECRET_LENGTH = 32;
+const configuredSecret = process.env.MCP_APP_SHARED_SECRET;
+const SHARED_SECRET =
+	configuredSecret && configuredSecret.length >= MIN_SHARED_SECRET_LENGTH ? configuredSecret : undefined;
+if (configuredSecret && !SHARED_SECRET) {
+	console.error(
+		`[OAUTH] MCP_APP_SHARED_SECRET is shorter than ${MIN_SHARED_SECRET_LENGTH} characters; sign-in through the app is off`,
+	);
+}
 const REQUEST_AUDIENCE = "app-sign-in-request";
 const GRANT_AUDIENCE = "app-sign-in-grant";
 const REQUEST_EXPIRY_SECONDS = 600;

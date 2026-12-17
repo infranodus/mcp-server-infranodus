@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { test, describe } from "node:test";
 import jwt from "jsonwebtoken";
 
-const SECRET = "shared-test-secret";
+const SECRET = "shared-test-secret-0123456789abcdef";
 process.env.MCP_APP_SHARED_SECRET = SECRET;
 const appSignIn = await import("../dist/auth/app-sign-in.js");
 
