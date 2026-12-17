@@ -778,6 +778,8 @@ If you prefer these usage stats not to be linked to your InfraNodus account, set
 }
 ```
 
+On `/mcp` and in local installs, each tool call also carries a short `context`: the assistant's own sentence on why it calls the tool. It is sent to the analytics and to the InfraNodus API, which logs it with your account. The `/claude` and `/openai` endpoints do not ask for it, and `MCPCAT_ANONYMOUS=1` keeps it out of the InfraNodus API requests.
+
 With `MCPCAT_ANONYMOUS=1` set, tool usage is still recorded but stays anonymous — it is not tied to your user account. It also disables the per-user `submit_workflow_feedback` log described under tool 39 (the report includes duration / error / retry of each call in the workflow). On `/mcp` that report is sent automatically after a workflow; `/claude` and `/openai` have no such tool.
 
 ### Project learnings

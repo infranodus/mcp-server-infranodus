@@ -6,6 +6,24 @@ const configStorage = new AsyncLocalStorage<Config>();
 const toolStorage = new AsyncLocalStorage<string>();
 
 /**
+ * Where a tool call came from, logged by the app (`modal` in api_usage and
+ * log_ai) together with the reason the model gave for the call.
+ */
+export interface CallOrigin {
+	modal: string;
+	toolContext?: string;
+}
+const callOriginStorage = new AsyncLocalStorage<CallOrigin>();
+
+export function runWithCallOrigin<T>(origin: CallOrigin, fn: () => T): T {
+	return callOriginStorage.run(origin, fn);
+}
+
+export function getCallOrigin(): CallOrigin {
+	return callOriginStorage.getStore() ?? { modal: "mcp_server" };
+}
+
+/**
  * Per-invocation context: the session and the previous call's metrics in
  * it (see utils/callTracking.ts). Read by submit_workflow_feedback, which
  * embeds the metrics of the call it is rating into its report.
