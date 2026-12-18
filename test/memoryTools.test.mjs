@@ -223,6 +223,46 @@ test(
 );
 
 test(
+	"add_project_learnings: statements the app left out are named in the dialog and returned with the result",
+	withRoutes(
+		{
+			"/learnings/add": (body) => {
+				const rejected = [{ index: 1, reason: "too-long" }];
+				const rejectedMessage = "1 of 2 statements were left out ...";
+				return [body.confirm ? { ...WRITTEN, rejected, rejectedMessage } : { ...PLAN, rejected, rejectedMessage }];
+			},
+		},
+		async (calls) => {
+			const { extra, asked } = elicitingExtra({ action: "accept", content: { save: true } });
+			const result = await run(
+				addProjectLearningsTool,
+				learningsParams({
+					statements: ["[[a.ts]] calls [[b.ts]].", `[[long]] ${"x".repeat(400)}`],
+					types: ["location", "trap"],
+				}),
+				extra,
+			);
+			assert.ok(!result.isError);
+			assert.deepEqual(calls.map((c) => c.body.confirm), [false, true]);
+			assert.match(asked[0].message, /Left out, not saved: #2 \(too-long\)\./);
+			const report = payload(result);
+			assert.equal(report.written, 1);
+			assert.deepEqual(report.rejected, [{ index: 1, reason: "too-long" }]);
+			assert.match(report.rejectedMessage, /left out/);
+		},
+	),
+);
+
+test(
+	"add_project_learnings and memory_add_relations state the 400-character limit",
+	() => {
+		assert.match(AddProjectLearningsSchema.shape.statements.description, /under 400 characters each/);
+		assert.match(addProjectLearningsTool.definition.description, /over 400 characters .* left out and listed in rejected/);
+		assert.match(addMemoryTool.definition.description, /With scope, each statement must be under 400 characters/);
+	},
+);
+
+test(
 	"add_project_learnings: a declined or 'save: false' answer writes nothing",
 	withRoutes({ "/learnings/add": addLearnings }, async (calls) => {
 		for (const answer of [
