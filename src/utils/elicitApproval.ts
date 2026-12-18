@@ -149,9 +149,17 @@ export async function dryRunAskWrite(
 				.filter(Boolean)
 				.join(", ") || "new"}] ${item.statement}`,
 	);
+	const rejected: { index: number; reason: string }[] = Array.isArray(plan.body.rejected)
+		? plan.body.rejected
+		: [];
+	const leftOut = rejected.length
+		? `\n\nLeft out, not saved: ${rejected
+				.map((item) => `#${item.index + 1} (${item.reason})`)
+				.join(", ")}.`
+		: "";
 	const answer = await elicitApproval(
 		options.extra,
-		`${options.question(plan.body.graphName, items.length)}\n\n${lines.join("\n")}`,
+		`${options.question(plan.body.graphName, items.length)}\n\n${lines.join("\n")}${leftOut}`,
 		options.saveTitle,
 	);
 

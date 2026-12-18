@@ -2240,7 +2240,7 @@ export const AddProjectLearningsSchema = z.object({
 			.min(1)
 			.max(10)
 			.describe(
-				"One learning per statement, at most 2 sentences each, with every important thing it names marked as a [[wikilinked]] entity (file paths, modules, functions, settings, concepts, tools): usually 2-4 per statement, at least two. Only project knowledge that is not derivable from the code in a few reads, would have saved time up front, survived verification, and ideally connects things that are not obviously connected. Include a self-assessment of how the work went: what approach worked well in this project and should be repeated, and what should be done differently next time (type 'approach'). Never anything about the user; never secrets, hostnames, env values, or verbatim error output.",
+				"One learning per statement, at most 2 sentences and under 400 characters each, with every important thing it names marked as a [[wikilinked]] entity (file paths, modules, functions, settings, concepts, tools): usually 2-4 per statement, at least two. Only project knowledge that is not derivable from the code in a few reads, would have saved time up front, survived verification, and ideally connects things that are not obviously connected. Include a self-assessment of how the work went: what approach worked well in this project and should be repeated, and what should be done differently next time (type 'approach'). Never anything about the user; never secrets, hostnames, env values, or verbatim error output.",
 			),
 		types: z
 			.array(
