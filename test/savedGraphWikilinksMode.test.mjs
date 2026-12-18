@@ -79,6 +79,15 @@ test("analyze_existing_graph_by_name does the same on /graphAndStatements", asyn
 	assert.equal((await analyze({ wikilinksMode: "plainText" })).body.wikilinksMode, "plainText");
 });
 
+test("retrieve_from_knowledge_base asks for topic names only when it returns a summary", async () => {
+	assert.equal((await retrieve({})).body.aiTopics, "true");
+	assert.equal((await retrieve({ includeGraphSummary: false })).body.aiTopics, "false");
+	assert.equal(
+		(await retrieve({ includeGraphSummary: false, extendedGraphSummary: true })).body.aiTopics,
+		"true",
+	);
+});
+
 test("retrieve_from_knowledge_base sends maxNodes only when asked, within 150-1000", async () => {
 	assert.equal((await retrieve({})).query.has("maxnodes"), false);
 	assert.equal((await retrieve({ maxNodes: 600 })).query.get("maxnodes"), "600");

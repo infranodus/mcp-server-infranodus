@@ -1261,7 +1261,7 @@ export const RetrieveContextForPromptFromGraphSchema = z.object({
 		.boolean()
 		.default(true)
 		.describe(
-			"Include graph summary string in the response to provide additional context",
+			"Include graph summary string in the response to provide additional context. Set false when only the statements are needed: the call is faster without it",
 		),
 	extendedGraphSummary: z
 		.boolean()

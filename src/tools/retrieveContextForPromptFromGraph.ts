@@ -45,7 +45,12 @@ export const retrieveContextForPromptFromGraphTool = {
 			const requestBody: any = {
 				name: params.graphName,
 				...statementFilterBody(params.statementFilter),
-				aiTopics: "true",
+				// Topic names only label the summary's topics: one more AI request,
+				// made only when a summary is returned.
+				aiTopics:
+					params.includeGraphSummary || params.extendedGraphSummary
+						? "true"
+						: "false",
 				requestMode: "search",
 				prompt: params.prompt ? params.prompt : "",
 				modelToUse: "gpt-4o",
