@@ -5,7 +5,7 @@ import {
 	GenerateDifferenceGraphFromTextsSchemaBase,
 } from "../schemas/index.js";
 import { makeInfraNodusRequest } from "../api/client.js";
-import { resolveContexts } from "../utils/graphInput.js";
+import { resolveContexts, withSkippedContexts } from "../utils/graphInput.js";
 import { transformToStructuredOutput } from "../utils/transformers.js";
 import type { GraphResponse } from "../types/index.js";
 import {
@@ -93,7 +93,11 @@ export const generateDifferenceGraphFromTextsTool = {
 			const resolved = await resolveContexts(
 				params.contexts,
 				fetchGraphTextByName,
-				{ categoriesAsNodes: params.categoriesAsNodes === true }
+				{
+					categoriesAsNodes: params.categoriesAsNodes === true,
+					minimumContexts: 2,
+					firstIsRequired: true,
+				}
 			);
 			if (!resolved.ok) return errorContent(resolved.error);
 			const contexts = resolved.contexts.map((context) => ({
@@ -157,7 +161,11 @@ export const generateDifferenceGraphFromTextsTool = {
 				content: [
 					{
 						type: "text" as const,
-						text: JSON.stringify(structuredOutput, null, 2),
+						text: JSON.stringify(
+							withSkippedContexts(structuredOutput, resolved.skipped),
+							null,
+							2,
+						),
 					},
 				],
 			};
