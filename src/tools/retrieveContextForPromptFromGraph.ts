@@ -11,7 +11,7 @@ export const retrieveContextForPromptFromGraphTool = {
 	definition: {
 		title: `Retrieve Context for a Prompt from an Existing ${brand.name} Graph`,
 		description:
-			`Retrieve the statements and general overview of an existing ${brand.name} knowledge graph based on the user's prompt for GraphRAG based retrieval. Set hops: 2 to also get statements connected to the prompt's concepts through an intermediate concept. The prompt's words match graph nodes by name, without stemming (gpu doesn't match [[gpus]]). For what one concept is connected to, by hop distance, use get_node_neighborhood.`,
+			`Retrieve the statements of an existing ${brand.name} knowledge graph most relevant to the user's prompt (GraphRAG), each with the name of its topic, plus the topics they come from (retrievedTopics) and the graph's gaps touching those topics first (gapsOfRetrievedTopics), and the general overview. Set hops: 2 to also get statements connected to the prompt's concepts through an intermediate concept. The prompt's words match graph nodes by name, without stemming (gpu doesn't match [[gpus]]). For what one concept is connected to, by hop distance, use get_node_neighborhood.`,
 		inputSchema: RetrieveContextForPromptFromGraphSchema.shape,
 		annotations: {
 			readOnlyHint: true,

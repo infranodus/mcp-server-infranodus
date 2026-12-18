@@ -48,6 +48,8 @@ export interface Statement {
 	topStatementCommunity?: string;
 	topStatementOfCommunity?: string;
 	similarityScore?: number;
+	/** The name of the statement's topic (retrieval answers). */
+	topicName?: string;
 }
 
 export interface StatementsOutput {
@@ -362,6 +364,9 @@ export interface DegreeDistribution {
 }
 
 export interface GraphResponse {
+	/** Retrieval answers: the topics the retrieved statements sit in, and the gaps touching them first. */
+	retrievedTopics?: RetrievedTopic[];
+	gapsOfRetrievedTopics?: GapOfRetrievedTopics[];
 	/** Set when a statementFilter narrowed the saved graph: statements passing its tags and dates, used after the slice, and in the whole graph. */
 	statementFilter?: { matched: number; selected: number; total: number };
 	statements?: Statement[];
@@ -598,14 +603,30 @@ export interface ResearchQuestionsOutput {
 	};
 }
 
+export interface RetrievedTopic {
+	community: string;
+	name: string;
+	statements: number;
+}
+
+export interface GapOfRetrievedTopics {
+	from: { community: string | null; topic: string; concepts: string[] };
+	to: { community: string | null; topic: string; concepts: string[] };
+	/** The topic(s) of this gap the retrieved statements sit in. */
+	touches: string[];
+}
+
 export interface GraphRagOutput {
 	retrievedStatements?: Array<{
 		content: string;
 		categories?: string[];
+		topicName?: string;
 		topStatementCommunity?: string;
 		topStatementOfCommunity?: string;
 		similarityScore?: number;
 	}>;
+	retrievedTopics?: RetrievedTopic[];
+	gapsOfRetrievedTopics?: GapOfRetrievedTopics[];
 	graphSummary?: string;
 	contentGaps?: string[];
 	insightClusters?: string[];
