@@ -22,6 +22,7 @@ import {
 	StatementStringsOutput,
 	LatentConceptsOutput,
 	LatentTopicsOutput,
+	Statement,
 } from "../types/index.js";
 
 // The degree histogram of a large text runs to hundreds of rows; the first
@@ -254,25 +255,34 @@ export function transformToGraphRagOutput(params: {
 
 	// Statements
 	if (data.statements) {
-		// The topic is kept in compact statements too: it is the map, not metadata.
-		const topicOf = (statement: { topicName?: string }) =>
-			statement.topicName ? { topicName: statement.topicName } : {};
+		// Where a statement sits (its graph, its topic) is kept in compact
+		// statements too: it is the map, not metadata.
+		const placeOf = (statement: Statement) => ({
+			...(statement.graphName ? { graphName: statement.graphName } : {}),
+			...(statement.topicName ? { topicName: statement.topicName } : {}),
+		});
+		const howFound = (statement: Statement) => ({
+			...(statement.rankInGraph ? { rankInGraph: statement.rankInGraph } : {}),
+			...(statement.matchLevel ? { matchLevel: statement.matchLevel } : {}),
+			...(statement.scoreType ? { scoreType: statement.scoreType } : {}),
+		});
 		output.retrievedStatements = compactStatements
 			? data.statements
 					.filter((statement) => statement.content !== undefined)
 					.map((statement) => ({
 						content: statement.content!,
-						...topicOf(statement),
+						...placeOf(statement),
 					}))
 			: data.statements
 					.filter((statement) => statement.content !== undefined)
 					.map((statement) => ({
 						content: statement.content!,
 						categories: statement.categories,
-						...topicOf(statement),
+						...placeOf(statement),
 						topStatementCommunity: statement.topStatementCommunity,
 						topStatementOfCommunity: statement.topStatementOfCommunity,
 						similarityScore: statement.similarityScore || 0,
+						...howFound(statement),
 					}));
 	}
 
@@ -761,8 +771,15 @@ export function extractStatementsFromSearchResponse(
 
 	const searchResultsTextArray = data.entriesAdded?.texts;
 
+	const graphOfStatement = data.entriesAdded?.graphNames;
 	if (searchResultsExist && searchResultsTextArray) {
-		results.statements = searchResultsTextArray;
+		results.statements =
+			graphOfStatement?.length === searchResultsTextArray.length
+				? searchResultsTextArray.map((content, index) => ({
+						content,
+						graphName: graphOfStatement[index] ?? null,
+					}))
+				: searchResultsTextArray;
 	}
 
 	return results;

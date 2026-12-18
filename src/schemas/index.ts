@@ -1236,9 +1236,33 @@ export const DevelopLatentConceptsSchema =
 export const RetrieveContextForPromptFromGraphSchema = z.object({
 	graphName: z
 		.string()
-		.min(1, "Graph name is required")
+		.min(1)
+		.optional()
 		.describe(
-			`Name of the existing ${brand.name} graph in your account to retrieve`,
+			`The ${brand.name} graph in your account to retrieve from. Give exactly one of graphName, graphNames or acrossGraphs, and use graphName whenever you know which graph holds the answer.`,
+		),
+	graphNames: z
+		.array(z.string().min(1))
+		.min(2)
+		.max(10)
+		.optional()
+		.describe(
+			"Retrieve from these graphs only (2 to 10) and merge the answers; each statement names its graph. statementFilter, userName and wikilinksMode apply only with graphName.",
+		),
+	acrossGraphs: z
+		.boolean()
+		.optional()
+		.describe(
+			"true: retrieve from the graphs whose statements share the most concepts with the prompt (maxGraphs of them), when you don't know which graph holds the answer.",
+		),
+	maxGraphs: z
+		.number()
+		.int()
+		.min(1)
+		.max(10)
+		.optional()
+		.describe(
+			"With acrossGraphs: how many graphs to search (default 3). Each one is a full retrieval.",
 		),
 	statementFilter: statementFilterField,
 	userName: z
@@ -1261,7 +1285,7 @@ export const RetrieveContextForPromptFromGraphSchema = z.object({
 		.boolean()
 		.default(true)
 		.describe(
-			"Include graph summary string in the response to provide additional context. Set false when only the statements are needed: the call is faster without it",
+			"Include graph summary string in the response to provide additional context. Set false when only the statements are needed: the call is faster without it. Ignored with graphNames or acrossGraphs, where each graph's topics and gaps stand for it",
 		),
 	extendedGraphSummary: z
 		.boolean()

@@ -74,7 +74,7 @@ export const listGraphsTool = {
 	definition: {
 		title: `List User's ${brand.name} Graphs`,
 		description:
-			"List the user's graphs (contexts), with optional filtering by name, type, date, language or favorite status: to pick a graph by its name or properties, or to check an exact name. Not for finding what the user knows about a subject: listing graphs and opening them one by one is slow and misses most of them. For that, use get_graph_around_term (the topics, gaps and statements around a term across all graphs).",
+			"List the user's graphs (contexts), filtered by name, type, date, language or favorite status: to pick a graph by its properties or check an exact name. Not for finding what the user knows about a subject: listing graphs and opening them one by one is slow and misses most of them. For that, use retrieve_from_knowledge_base with acrossGraphs: true (the statements answering a question) or get_graph_around_term (the topics and gaps around a term).",
 		inputSchema: ListGraphsSchema.shape,
 		annotations: {
 			readOnlyHint: true,
