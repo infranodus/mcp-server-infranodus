@@ -1556,7 +1556,7 @@ const GenerateOverlapGraphFromTextsSchemaBase = z.object({
 		.array(contextItemSchema)
 		.min(2, "At least two contexts are required for overlap")
 		.describe(
-			"The sources, at least two. Each has exactly one of text, statements, url or graphName, e.g. [{ text: '...' }, { graphName: 'my-graph' }].",
+			"The sources, at least two. Each has exactly one of text, statements, url or graphName, e.g. [{ text: '...' }, { graphName: 'my-graph' }]. A url that cannot be read is left out and listed in skippedContexts at the top of the result.",
 		),
 	categoriesAsNodes: categoriesAsNodesField,
 	modifyAnalyzedText: z
@@ -1594,7 +1594,7 @@ const GenerateDifferenceGraphFromTextsSchemaBase = z.object({
 		.array(contextItemSchema)
 		.min(2, "At least two contexts (target + one reference) are required")
 		.describe(
-			"The FIRST source is checked for what it lacks; the others are the references. Each has exactly one of text, statements, url or graphName, e.g. [{ text: '...' }, { graphName: 'my-graph' }]. To see what is new in a saved graph, give it twice: first with statementFilter { sliceTo: 0.8 }, then { sliceFrom: 0.8 }.",
+			"The FIRST source is checked for what it lacks; the others are the references. Each has exactly one of text, statements, url or graphName, e.g. [{ text: '...' }, { graphName: 'my-graph' }]. To see what is new in a saved graph, give it twice: first with statementFilter { sliceTo: 0.8 }, then { sliceFrom: 0.8 }. A url that cannot be read is left out and listed in skippedContexts at the top of the result, except the first source: if it cannot be read, the call fails.",
 		),
 	categoriesAsNodes: categoriesAsNodesField,
 	modifyAnalyzedText: z

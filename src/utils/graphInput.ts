@@ -180,13 +180,42 @@ type ResolvedItem =
 	| { text: string }
 	| { statements: string[]; categories?: string[][]; timestamps?: string[] };
 
+/** A URL source left out of the comparison because it could not be read. */
+export type SkippedContext = { index: number; url: string; reason: string };
+
 export type ResolvedContexts =
 	| {
 			ok: true;
 			contexts: Array<Record<string, unknown>>;
 			contextSettings?: Record<string, unknown>;
+			skipped: SkippedContext[];
 	  }
 	| { ok: false; error: string };
+
+export type ResolveContextsOptions = {
+	categoriesAsNodes?: boolean;
+	/** Fewer readable sources than this fails the call. */
+	minimumContexts?: number;
+	/** The first source is the one being checked, so it may not be skipped. */
+	firstIsRequired?: boolean;
+};
+
+// The app answers every unreadable page with one message written for a whole
+// list of URLs ("remove some of the URLs"); for a single source it only means
+// the page could not be fetched.
+const APP_UNREADABLE_PAGES = /not all of your urls were\s+accessible/i;
+
+function readableUrlError(error: string): string {
+	return APP_UNREADABLE_PAGES.test(error)
+		? "the page could not be fetched or had no readable text"
+		: error;
+}
+
+function listSkipped(skipped: SkippedContext[]): string {
+	return skipped
+		.map(({ index, url, reason }) => `index ${index} (${url}): ${reason}`)
+		.join("; ");
+}
 
 /**
  * Resolve the `contexts` array of the multi-graph comparison tools into the
@@ -202,6 +231,11 @@ export type ResolvedContexts =
  * context by name. Sending statements to an app that predates that fix hangs
  * for two minutes and returns 504, as does sending timestamps to one that
  * predates the missing-`Instruments`-require fix in routes/graphs.js.
+ *
+ * A URL that cannot be read is left out and reported in `skipped`, so one
+ * unreachable page does not throw away the others. The call still fails when
+ * fewer than `minimumContexts` sources are left, or when the first source is
+ * required and unreadable.
  */
 export async function resolveContexts(
 	items: ContextItem[],
@@ -209,9 +243,10 @@ export async function resolveContexts(
 		graphName: string,
 		statementFilter?: StatementFilter,
 	) => Promise<{ ok: true; text: string } | { ok: false; error: string }>,
-	options: { categoriesAsNodes?: boolean } = {},
+	options: ResolveContextsOptions = {},
 ): Promise<ResolvedContexts> {
 	const resolved: ResolvedItem[] = [];
+	const skipped: SkippedContext[] = [];
 
 	for (let i = 0; i < items.length; i++) {
 		const item = items[i];
@@ -238,17 +273,21 @@ export async function resolveContexts(
 		}
 		if (item.url !== undefined) {
 			const result = await fetchUrlContentAsText(item.url);
-			if (!result.ok)
+			const reason = !result.ok
+				? readableUrlError(result.error)
+				: !result.contentText?.trim()
+					? "no text content"
+					: null;
+			if (reason === null) {
+				resolved.push({ text: (result as { contentText: string }).contentText });
+				continue;
+			}
+			if (i === 0 && options.firstIsRequired)
 				return {
 					ok: false,
-					error: `URL at context index ${i} failed: ${result.error}`,
+					error: `The first source, the one being checked, could not be read (${item.url}): ${reason}`,
 				};
-			if (!result.contentText?.trim())
-				return {
-					ok: false,
-					error: `URL at context index ${i} did not return any text content`,
-				};
-			resolved.push({ text: result.contentText });
+			skipped.push({ index: i, url: item.url, reason });
 			continue;
 		}
 		if (item.graphName !== undefined) {
@@ -270,12 +309,21 @@ export async function resolveContexts(
 		};
 	}
 
+	const minimumContexts = options.minimumContexts ?? 1;
+	if (resolved.length < minimumContexts) {
+		return {
+			ok: false,
+			error: `Only ${resolved.length} of ${items.length} sources could be read; at least ${minimumContexts} are needed. Unreadable: ${listSkipped(skipped)}`,
+		};
+	}
+
 	if (!resolved.every((item) => "statements" in item)) {
 		return {
 			ok: true,
 			contexts: resolved.map((item) =>
 				"statements" in item ? { text: item.statements.join("\n") } : item,
 			),
+			skipped,
 		};
 	}
 
@@ -293,5 +341,25 @@ export async function resolveContexts(
 		ok: true,
 		contexts: resolved as Array<Record<string, unknown>>,
 		...(Object.keys(contextSettings).length > 0 ? { contextSettings } : {}),
+		skipped,
+	};
+}
+
+/**
+ * Puts the sources that were left out at the top of a tool's result, where a
+ * model reading it will not miss that the answer covers only part of what it
+ * asked for.
+ */
+export function withSkippedContexts<T extends object>(
+	output: T,
+	skipped: SkippedContext[],
+): T | ({ skippedContexts: { note: string; sources: SkippedContext[] } } & T) {
+	if (skipped.length === 0) return output;
+	return {
+		skippedContexts: {
+			note: `${skipped.length} URL source(s) could not be read and were left out; the result is built from the other sources.`,
+			sources: skipped,
+		},
+		...output,
 	};
 }
