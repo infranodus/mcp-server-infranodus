@@ -254,19 +254,31 @@ export function transformToGraphRagOutput(params: {
 
 	// Statements
 	if (data.statements) {
+		// The topic is kept in compact statements too: it is the map, not metadata.
+		const topicOf = (statement: { topicName?: string }) =>
+			statement.topicName ? { topicName: statement.topicName } : {};
 		output.retrievedStatements = compactStatements
 			? data.statements
 					.filter((statement) => statement.content !== undefined)
-					.map((statement) => ({ content: statement.content! }))
+					.map((statement) => ({
+						content: statement.content!,
+						...topicOf(statement),
+					}))
 			: data.statements
 					.filter((statement) => statement.content !== undefined)
 					.map((statement) => ({
 						content: statement.content!,
 						categories: statement.categories,
+						...topicOf(statement),
 						topStatementCommunity: statement.topStatementCommunity,
 						topStatementOfCommunity: statement.topStatementOfCommunity,
 						similarityScore: statement.similarityScore || 0,
 					}));
+	}
+
+	if (data.retrievedTopics?.length) output.retrievedTopics = data.retrievedTopics;
+	if (data.gapsOfRetrievedTopics?.length) {
+		output.gapsOfRetrievedTopics = data.gapsOfRetrievedTopics;
 	}
 
 	if (data.graphSummary && includeGraphSummary == true) {
