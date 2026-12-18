@@ -50,6 +50,13 @@ export interface Statement {
 	similarityScore?: number;
 	/** The name of the statement's topic (retrieval answers). */
 	topicName?: string;
+	/** Retrieval: how the statement was found (similarity, relation, nodes, node, hop). */
+	matchLevel?: string;
+	/** Retrieval: what similarityScore is — a closeness to the prompt, a graph grade, or a context statement's fixed score. */
+	scoreType?: "similarity" | "graph" | "context";
+	/** Retrieval across graphs: the graph of the statement and its place in that graph's answer. */
+	graphName?: string;
+	rankInGraph?: number;
 }
 
 export interface StatementsOutput {
@@ -57,7 +64,8 @@ export interface StatementsOutput {
 }
 
 export interface StatementsSearchOutput {
-	statements?: string[];
+	/** Plain texts, or each text with its graph when the search names them. */
+	statements?: string[] | Array<{ content: string; graphName: string | null }>;
 	dotGraphByCluster?: any;
 	userName?: string;
 	graphNames?: string[];
@@ -455,7 +463,8 @@ export interface InsightsOutput {
 }
 
 export interface SearchResponse {
-	entriesAdded?: { ids: string[]; texts: string[] };
+	/** graphNames: the graph of each statement, parallel to texts. */
+	entriesAdded?: { ids: string[]; texts: string[]; graphNames?: (string | null)[] };
 	graph?: {
 		graphologyGraph: {
 			attributes: {
@@ -620,13 +629,29 @@ export interface GraphRagOutput {
 	retrievedStatements?: Array<{
 		content: string;
 		categories?: string[];
+		graphName?: string;
 		topicName?: string;
+		rankInGraph?: number;
+		matchLevel?: string;
+		scoreType?: string;
 		topStatementCommunity?: string;
 		topStatementOfCommunity?: string;
 		similarityScore?: number;
 	}>;
 	retrievedTopics?: RetrievedTopic[];
 	gapsOfRetrievedTopics?: GapOfRetrievedTopics[];
+	/** Retrieval across graphs: what each searched graph gave. */
+	graphs?: Array<{
+		graphName: string;
+		graphUrl?: string;
+		matchedConcepts?: string[];
+		statementsReturned?: number;
+		retrievedTopics?: RetrievedTopic[];
+		gapsOfRetrievedTopics?: GapOfRetrievedTopics[];
+		error?: string;
+	}>;
+	/** acrossGraphs: the prompt's concepts the graphs were picked by. */
+	concepts?: string[];
 	graphSummary?: string;
 	contentGaps?: string[];
 	insightClusters?: string[];

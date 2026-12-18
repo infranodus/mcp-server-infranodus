@@ -81,7 +81,7 @@ test(
 
 test("list_graphs and search send cross-graph questions to get_graph_around_term", () => {
 	assert.match(listGraphsTool.definition.description, /Not for finding what the user knows about a subject.*get_graph_around_term/);
-	assert.match(searchExistingGraphsTool.definition.description, /get_graph_around_term.*do not open the graphs this returns one by one/);
+	assert.match(searchExistingGraphsTool.definition.description, /do not open the graphs it returns one by one.*get_graph_around_term/);
 	assert.match(getMemoryTool.definition.description, /every graph in the account, not only memory graphs/);
 	assert.match(retrieveContextForPromptFromGraphTool.definition.description, /retrievedTopics.*gapsOfRetrievedTopics/);
 });

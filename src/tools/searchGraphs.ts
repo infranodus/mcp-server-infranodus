@@ -10,7 +10,7 @@ export const searchExistingGraphsTool = {
 		title: `Search through Existing ${brand.name} Graphs`,
 		description:
 			`Find which existing ${brand.name} graphs mention a term: their names and links (fetch reads one result). ` +
-			`This only says where the term occurs. For "what do I know about X across everything", use get_graph_around_term (the topics, gaps and statements around the term across all graphs, the term left out); do not open the graphs this returns one by one.`,
+			`It only says where the term occurs; do not open the graphs it returns one by one. For what they say, use retrieve_from_knowledge_base with graphNames (these graphs) or acrossGraphs: true, or get_graph_around_term for the topics and gaps around the term across all graphs.`,
 		inputSchema: SearchExistingGraphsSchema.shape,
 		annotations: {
 			readOnlyHint: true,

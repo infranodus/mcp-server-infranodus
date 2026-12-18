@@ -14,7 +14,7 @@ export const getMemoryTool = {
 	definition: {
 		title: `Recall from ${brand.name} Memory`,
 		description:
-			`Recall what the user previously saved to ${brand.name} memory about a concept or entity. Call it when the user asks "what do I have on X", "did we decide X", "check memory", or before starting a task on a topic they saved before. With no memoryContextName and no scope it searches every graph in the account, not only memory graphs, for statements containing the entity. With scope ('topic' + topic, or 'personal') it reads the user's kept memory instead: entityName for every statement mentioning it, prompt for the most relevant ones, neither for an overview; enabled: false means that memory was never enabled — carry on.`,
+			`Recall what the user previously saved to ${brand.name} memory about a concept or entity. Call it when the user asks "what do I have on X", "did we decide X", "check memory", or before starting a task on a topic they saved before. With no memoryContextName and no scope it searches every graph in the account, not only memory graphs, for statements containing the entity, and names the graph of each. With scope ('topic' + topic, or 'personal') it reads the user's kept memory instead: entityName for every statement mentioning it, prompt for the most relevant ones, neither for an overview; enabled: false means that memory was never enabled — carry on.`,
 		inputSchema: getMemorySchema.shape,
 		annotations: {
 			readOnlyHint: true,
