@@ -697,7 +697,7 @@ Returns the structural and rhythmic signature of one text: how the discourse mov
 
 - `text` / `url` / `statements`: the content, as in `analyze_text`
 - `multifractal` (boolean, default true): compute the multifractal spectrum of the topic path (adds ~0.5–1 s)
-- `maxNodes` (number): concepts kept in the graph (default 150); raise for long texts so the word path is complete
+- `maxNodes` (number): concepts kept in the graph (default 150); keep the default in most cases, raise it to take into account rarer concepts that exist in the text
 - `modifyAnalyzedText` (string): entity detection, as in `analyze_text`
 
 **Response:**

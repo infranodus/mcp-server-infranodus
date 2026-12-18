@@ -515,7 +515,7 @@ export const AnalyzeTextSignatureSchemaBase = z.object({
 		.max(1000)
 		.optional()
 		.describe(
-			"Maximum number of concepts kept in the graph (default 150). Words cut by the cap are dropped from the word path; raise it (e.g. 500) for long texts so the path is complete.",
+			"Maximum number of concepts kept in the graph (default 150). Keep the default in most cases; raise it to take into account rarer concepts that exist in the text.",
 		),
 	modifyAnalyzedText: z
 		.enum(["none", "detectEntities", "extractEntitiesOnly"])
