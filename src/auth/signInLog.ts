@@ -12,6 +12,8 @@ import { brand, brandApiBase } from "../config/brand.js";
 
 export type SignInOutcome =
 	| "form_shown"
+	| "app_sign_in_started"
+	| "denied"
 	| "refused_redirect"
 	| "invalid_key"
 	| "success";
