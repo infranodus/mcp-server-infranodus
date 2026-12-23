@@ -6,6 +6,7 @@
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { brandApiBase } from "../config/brand.js";
+import { issueClientId } from "./client-id.js";
 import {
 	InfraNodusUserInfo,
 	TokenPayload,
@@ -298,7 +299,7 @@ setInterval(() => {
  * Register a new OAuth2 client
  */
 export function registerClient(request: ClientRegistrationRequest): ClientRegistrationResponse {
-	const clientId = crypto.randomUUID();
+	const clientId = issueClientId(request.redirect_uris, request.client_name);
 	const clientSecret = crypto.randomBytes(32).toString("hex");
 
 	const client: RegisteredClient = {

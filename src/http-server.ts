@@ -34,6 +34,7 @@ import {
 	verifyAppGrant,
 	verifyAuthorizeRequest,
 } from "./auth/app-sign-in.js";
+import { isClientId, clientNameFromId } from "./auth/client-id.js";
 import { brandLogoHtml } from "./auth/brandLogo.js";
 import { recordSignIn } from "./auth/signInLog.js";
 import * as http from "http";
@@ -311,11 +312,8 @@ app.get("/oauth/authorize", (req: Request, res: Response) => {
 		return;
 	}
 
-	// Accept any UUID-formatted client_id (stateless - no need for pre-registration)
-	// This is necessary because client registrations don't persist across instances/restarts
-	const uuidRegex =
-		/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-	if (!uuidRegex.test(client_id)) {
+	// Accepted by its format alone: registrations don't persist across instances/restarts
+	if (!isClientId(client_id)) {
 		res.status(400).json({
 			error: "invalid_client",
 			error_description: "Invalid client_id format",
@@ -380,6 +378,7 @@ app.get("/oauth/authorize", (req: Request, res: Response) => {
 			code_challenge_method: "S256",
 			app: destinationLabel,
 			source: redirectApp === LOCAL_APP ? "Local app" : redirectApp,
+			client_name: redirectApp === LOCAL_APP ? clientNameFromId(client_id) : undefined,
 		});
 		res.redirect(`${appAuthorizeUrl()}?request=${encodeURIComponent(request)}`);
 		return;
@@ -472,10 +471,7 @@ app.post(
 			api_key,
 		} = req.body;
 
-		// Validate client_id format (stateless - accept any valid UUID)
-		const uuidRegex =
-			/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-		if (!client_id || !uuidRegex.test(client_id)) {
+		if (!isClientId(client_id)) {
 			res.status(400).json({ error: "invalid_client" });
 			return;
 		}

@@ -51,6 +51,8 @@ export interface AuthorizeRequest {
 	app: string;
 	/** Stored on the API key so the user can see which app it belongs to. */
 	source: string;
+	/** What an app on the user's computer calls itself, e.g. "Claude Code". Unverified. */
+	client_name?: string;
 }
 
 export type AppGrant =
