@@ -64,6 +64,18 @@ You can set it **before or after** deploy — setting it on a running app trigge
 a rolling restart so machines pick up the new value. Just set it before sharing
 the URL, so no user gets a token that the restart will invalidate.
 
+### `MCP_APP_SHARED_SECRET` — sign-in with an InfraNodus account
+
+With this set, connecting an AI app sends the user to the brand app
+(`https://<brand domain>/oauth/mcp/authorize`) to log in and click Allow, instead
+of showing the paste-your-API-key form (`src/auth/app-sign-in.ts`). The app must
+have the same value as its `MCP_APP_SHARED_SECRET`, at least 32 characters (shorter counts as unset). Unset, the API-key form is
+used as before. `APP_AUTHORIZE_URL` overrides the app address (local runs only).
+
+```bash
+fly secrets set MCP_APP_SHARED_SECRET=<same value as the app> -a infranodus-mcp-server
+```
+
 ### API key — do NOT set one
 
 This is a multi-user hosted server: each user supplies their **own** API key

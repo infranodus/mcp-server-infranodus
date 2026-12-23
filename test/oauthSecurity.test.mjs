@@ -3,6 +3,7 @@
 // authorization code or access token.
 import assert from "node:assert/strict";
 import { test, describe, before, after } from "node:test";
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 
 process.env.JWT_SECRET = "test-secret";
@@ -14,6 +15,18 @@ const provider = await import("../dist/auth/oauth-provider.js");
 const API_KEY = "sk-test-0123456789abcdef";
 const CLIENT_ID = "11111111-1111-4111-8111-111111111111";
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+const CODE_VERIFIER = "verifier-0123456789abcdef0123456789abcdef0123";
+const CODE_CHALLENGE = crypto.createHash("sha256").update(CODE_VERIFIER).digest("base64url");
+
+const createCode = () =>
+	provider.createAuthorizationCode(
+		CLIENT_ID,
+		REDIRECT,
+		API_KEY,
+		undefined,
+		CODE_CHALLENGE,
+		"S256",
+	);
 
 describe("redirect allowlist", () => {
 	test("accepts the known app callbacks", () => {
@@ -84,8 +97,13 @@ describe("API key inside codes and tokens", () => {
 	});
 
 	test("a code exchanges for a token that works and hides the key", async () => {
-		const code = provider.createAuthorizationCode(CLIENT_ID, REDIRECT, API_KEY);
-		const token = await provider.exchangeAuthorizationCode(code, CLIENT_ID, REDIRECT);
+		const code = createCode();
+		const token = await provider.exchangeAuthorizationCode(
+			code,
+			CLIENT_ID,
+			REDIRECT,
+			CODE_VERIFIER,
+		);
 		assert.ok(token?.access_token);
 		const payload = jwt.decode(token.access_token);
 		assert.ok(!JSON.stringify(payload).includes(API_KEY));
@@ -97,18 +115,54 @@ describe("API key inside codes and tokens", () => {
 
 		// A code is single use.
 		assert.equal(
-			await provider.exchangeAuthorizationCode(code, CLIENT_ID, REDIRECT),
+			await provider.exchangeAuthorizationCode(code, CLIENT_ID, REDIRECT, CODE_VERIFIER),
+			null,
+		);
+	});
+
+	test("a code needs the matching S256 verifier", async () => {
+		assert.equal(
+			await provider.exchangeAuthorizationCode(createCode(), CLIENT_ID, REDIRECT),
+			null,
+		);
+		assert.equal(
+			await provider.exchangeAuthorizationCode(
+				createCode(),
+				CLIENT_ID,
+				REDIRECT,
+				"some-other-verifier",
+			),
+			null,
+		);
+	});
+
+	test("codes without PKCE or with the plain method are refused", async () => {
+		const withoutPkce = provider.createAuthorizationCode(CLIENT_ID, REDIRECT, API_KEY);
+		assert.equal(
+			await provider.exchangeAuthorizationCode(withoutPkce, CLIENT_ID, REDIRECT),
+			null,
+		);
+		const plain = provider.createAuthorizationCode(
+			CLIENT_ID,
+			REDIRECT,
+			API_KEY,
+			undefined,
+			CODE_VERIFIER,
+			"plain",
+		);
+		assert.equal(
+			await provider.exchangeAuthorizationCode(plain, CLIENT_ID, REDIRECT, CODE_VERIFIER),
 			null,
 		);
 	});
 
 	test("a code is bound to its client and redirect address", async () => {
-		const code = provider.createAuthorizationCode(CLIENT_ID, REDIRECT, API_KEY);
 		assert.equal(
 			await provider.exchangeAuthorizationCode(
-				code,
+				createCode(),
 				CLIENT_ID,
 				"https://chatgpt.com/connector_platform_oauth_redirect",
+				CODE_VERIFIER,
 			),
 			null,
 		);

@@ -27,6 +27,14 @@ import {
 	redirectDisplayHost,
 	LOCAL_APP,
 } from "./auth/redirect-allowlist.js";
+import {
+	appAuthorizeUrl,
+	appSignInEnabled,
+	signAuthorizeRequest,
+	verifyAppGrant,
+	verifyAuthorizeRequest,
+} from "./auth/app-sign-in.js";
+import { isClientId, clientNameFromId } from "./auth/client-id.js";
 import { brandLogoHtml } from "./auth/brandLogo.js";
 import { recordSignIn } from "./auth/signInLog.js";
 import * as http from "http";
@@ -59,6 +67,31 @@ const DIRECTORY_ENDPOINTS = [
 	{ path: OPENAI_PATH, variant: "openai" },
 	{ path: CLAUDE_PATH, variant: "claude" },
 ] as const;
+
+function redirectToClient(
+	res: Response,
+	redirectUri: string,
+	params: Record<string, string>,
+	state: unknown,
+): void {
+	const redirectUrl = new URL(redirectUri);
+	for (const [name, value] of Object.entries(params)) {
+		redirectUrl.searchParams.set(name, value);
+	}
+	if (typeof state === "string" && state) redirectUrl.searchParams.set("state", state);
+	res.redirect(redirectUrl.toString());
+}
+
+// OAuth 2.1 and the MCP spec require PKCE with S256; every supported client sends it.
+function hasS256Challenge(codeChallenge: unknown, codeChallengeMethod: unknown): boolean {
+	return (
+		typeof codeChallenge === "string" &&
+		codeChallenge.length > 0 &&
+		codeChallengeMethod === "S256"
+	);
+}
+
+const PKCE_REQUIRED_MESSAGE = "PKCE with code_challenge_method S256 is required";
 
 function escapeHtml(str: string): string {
 	return str
@@ -279,11 +312,8 @@ app.get("/oauth/authorize", (req: Request, res: Response) => {
 		return;
 	}
 
-	// Accept any UUID-formatted client_id (stateless - no need for pre-registration)
-	// This is necessary because client registrations don't persist across instances/restarts
-	const uuidRegex =
-		/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-	if (!uuidRegex.test(client_id)) {
+	// Accepted by its format alone: registrations don't persist across instances/restarts
+	if (!isClientId(client_id)) {
 		res.status(400).json({
 			error: "invalid_client",
 			error_description: "Invalid client_id format",
@@ -314,20 +344,53 @@ app.get("/oauth/authorize", (req: Request, res: Response) => {
 		});
 		return;
 	}
+
+	if (!hasS256Challenge(code_challenge, code_challenge_method)) {
+		redirectToClient(
+			res,
+			redirect_uri,
+			{ error: "invalid_request", error_description: PKCE_REQUIRED_MESSAGE },
+			state,
+		);
+		return;
+	}
+
+	// The app is named by where the sign-in returns to, which the allowlist
+	// vouches for. A registered client_name is free text anyone can set.
+	const destinationLabel =
+		redirectApp === LOCAL_APP
+			? LOCAL_APP
+			: `${redirectApp} (${redirectDisplayHost(redirect_uri)})`;
+
+	if (appSignInEnabled() && req.query.method !== "api_key") {
+		recordSignIn({
+			outcome: "app_sign_in_started",
+			redirectUri: redirect_uri,
+			clientId: client_id,
+			app: redirectApp,
+		});
+		const request = signAuthorizeRequest({
+			client_id,
+			redirect_uri,
+			state: typeof state === "string" ? state : undefined,
+			scope: typeof scope === "string" ? scope : undefined,
+			code_challenge: code_challenge as string,
+			code_challenge_method: "S256",
+			app: destinationLabel,
+			source: redirectApp === LOCAL_APP ? "Local app" : redirectApp,
+			client_name: redirectApp === LOCAL_APP ? clientNameFromId(client_id) : undefined,
+		});
+		res.redirect(`${appAuthorizeUrl()}?request=${encodeURIComponent(request)}`);
+		return;
+	}
+
 	recordSignIn({
 		outcome: "form_shown",
 		redirectUri: redirect_uri,
 		clientId: client_id,
 		app: redirectApp,
 	});
-
-	// The app is named by where the sign-in returns to, which the allowlist
-	// vouches for. A registered client_name is free text anyone can set.
-	const destination = escapeHtml(
-		redirectApp === LOCAL_APP
-			? LOCAL_APP
-			: `${redirectApp} (${redirectDisplayHost(redirect_uri)})`,
-	);
+	const destination = escapeHtml(destinationLabel);
 	const safeClientId = escapeHtml(client_id);
 	const safeRedirectUri = escapeHtml(redirect_uri);
 	const safeState = escapeHtml(String(state || ""));
@@ -408,10 +471,7 @@ app.post(
 			api_key,
 		} = req.body;
 
-		// Validate client_id format (stateless - accept any valid UUID)
-		const uuidRegex =
-			/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-		if (!client_id || !uuidRegex.test(client_id)) {
+		if (!isClientId(client_id)) {
 			res.status(400).json({ error: "invalid_client" });
 			return;
 		}
@@ -428,6 +488,16 @@ app.post(
 				error: "invalid_request",
 				error_description: UNTRUSTED_REDIRECT_MESSAGE,
 			});
+			return;
+		}
+
+		if (!hasS256Challenge(code_challenge, code_challenge_method)) {
+			redirectToClient(
+				res,
+				redirect_uri,
+				{ error: "invalid_request", error_description: PKCE_REQUIRED_MESSAGE },
+				state,
+			);
 			return;
 		}
 
@@ -475,6 +545,102 @@ app.post(
 		res.redirect(redirectUrl.toString());
 	},
 );
+
+/**
+ * GET /oauth/app/callback - The brand app returns here after the user allowed
+ * or refused the connection (auth/app-sign-in.ts).
+ */
+app.get("/oauth/app/callback", async (req: Request, res: Response) => {
+	const grant = verifyAppGrant(req.query.grant);
+	if (!grant) {
+		res.status(400).json({
+			error: "invalid_request",
+			error_description:
+				"This sign-in link is invalid or has expired. Start connecting again from your AI app.",
+		});
+		return;
+	}
+	const { request } = grant;
+	const redirectApp = trustedRedirectApp(request.redirect_uri);
+	if (!redirectApp) {
+		res.status(400).json({
+			error: "invalid_request",
+			error_description: UNTRUSTED_REDIRECT_MESSAGE,
+		});
+		return;
+	}
+
+	if ("denied" in grant) {
+		recordSignIn({
+			outcome: "denied",
+			redirectUri: request.redirect_uri,
+			clientId: request.client_id,
+			app: redirectApp,
+		});
+		redirectToClient(
+			res,
+			request.redirect_uri,
+			{ error: "access_denied", error_description: "The connection was not allowed" },
+			request.state,
+		);
+		return;
+	}
+
+	const userInfo = await validateApiKey(grant.apiKey);
+	recordSignIn({
+		outcome: userInfo ? "success" : "invalid_key",
+		redirectUri: request.redirect_uri,
+		clientId: request.client_id,
+		app: redirectApp,
+		userId: userInfo?.userId,
+	});
+	if (!userInfo) {
+		redirectToClient(
+			res,
+			request.redirect_uri,
+			{ error: "server_error", error_description: "The new API key could not be verified" },
+			request.state,
+		);
+		return;
+	}
+
+	const code = createAuthorizationCode(
+		request.client_id,
+		request.redirect_uri,
+		grant.apiKey,
+		request.scope,
+		request.code_challenge,
+		request.code_challenge_method,
+	);
+	redirectToClient(res, request.redirect_uri, { code }, request.state);
+});
+
+/**
+ * GET /oauth/app/api-key - "Use an API key instead" on the app's consent page:
+ * back to the API-key form for the same sign-in.
+ */
+app.get("/oauth/app/api-key", (req: Request, res: Response) => {
+	const request = verifyAuthorizeRequest(req.query.request);
+	if (!request) {
+		res.status(400).json({
+			error: "invalid_request",
+			error_description:
+				"This sign-in link is invalid or has expired. Start connecting again from your AI app.",
+		});
+		return;
+	}
+	const params = new URLSearchParams({
+		response_type: "code",
+		client_id: request.client_id,
+		redirect_uri: request.redirect_uri,
+		code_challenge: request.code_challenge,
+		code_challenge_method: request.code_challenge_method,
+		method: "api_key",
+	});
+	if (request.state) params.set("state", request.state);
+	if (request.scope) params.set("scope", request.scope);
+	res.redirect(`/oauth/authorize?${params}`);
+});
 
 /**
  * POST /oauth/token - Exchange authorization code or API key for access token

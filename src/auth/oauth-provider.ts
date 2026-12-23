@@ -6,6 +6,7 @@
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { brandApiBase } from "../config/brand.js";
+import { issueClientId } from "./client-id.js";
 import {
 	InfraNodusUserInfo,
 	TokenPayload,
@@ -298,7 +299,7 @@ setInterval(() => {
  * Register a new OAuth2 client
  */
 export function registerClient(request: ClientRegistrationRequest): ClientRegistrationResponse {
-	const clientId = crypto.randomUUID();
+	const clientId = issueClientId(request.redirect_uris, request.client_name);
 	const clientSecret = crypto.randomBytes(32).toString("hex");
 
 	const client: RegisteredClient = {
@@ -421,22 +422,13 @@ export async function exchangeAuthorizationCode(
 		if (usedCodes.has(codeHash)) return null;
 		usedCodes.set(codeHash, Date.now());
 
-		// Validate PKCE if used
-		if (authCode.code_challenge) {
-			if (!codeVerifier) return null;
-
-			let computedChallenge: string;
-			if (authCode.code_challenge_method === "S256") {
-				computedChallenge = crypto
-					.createHash("sha256")
-					.update(codeVerifier)
-					.digest("base64url");
-			} else {
-				computedChallenge = codeVerifier; // plain method
-			}
-
-			if (computedChallenge !== authCode.code_challenge) return null;
-		}
+		if (!authCode.code_challenge || authCode.code_challenge_method !== "S256") return null;
+		if (!codeVerifier) return null;
+		const computedChallenge = crypto
+			.createHash("sha256")
+			.update(codeVerifier)
+			.digest("base64url");
+		if (computedChallenge !== authCode.code_challenge) return null;
 
 		// Exchange the API key for a token
 		const apiKey = decryptApiKey(authCode.api_key_enc ?? "");
