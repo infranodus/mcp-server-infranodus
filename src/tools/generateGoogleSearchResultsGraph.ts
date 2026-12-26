@@ -46,6 +46,7 @@ export const generateGoogleSearchResultsGraphTool = {
 
 			const response = await makeInfraNodusRequest(endpoint, {
 				searchQuery: params.queries.join(","),
+				limit: String(params.limit),
 				includeGraph: includeGraph ? "true" : "false",
 				aiTopics: "true",
 				includeSearchResultsOnly: includeSearchResultsOnly ? "true" : "false",

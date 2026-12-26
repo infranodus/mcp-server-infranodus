@@ -1651,7 +1651,20 @@ export { GenerateDifferenceGraphFromTextsSchemaBase };
 export const GenerateDifferenceGraphFromTextsSchema =
 	GenerateDifferenceGraphFromTextsSchemaBase;
 
+// How many Google results a search tool reads for each query. The API bills
+// one search for every ten results of every query, so the default is low.
+const searchResultsLimitField = z
+	.number()
+	.int()
+	.min(10)
+	.max(100)
+	.default(20)
+	.describe(
+		"Number of Google search results to get for each query: 20 by default, in steps of 10. Every 10 results of every query is one paid search, so ask for more only when the user wants a wider sample. The user's plan sets the maximum (40 to 100).",
+	);
+
 export const GenerateGoogleSearchResultsGraphSchema = z.object({
+	limit: searchResultsLimitField,
 	queries: z
 		.array(z.string())
 		.min(1, "Queries are required for analysis")
@@ -1948,6 +1961,7 @@ export const GenerateGoogleSearchQueriesGraphSchema = z.object({
 });
 
 export const GenerateGoogleResultsVsQueriesGraphSchema = z.object({
+	limit: searchResultsLimitField,
 	queries: z
 		.array(z.string())
 		.min(1, "Queries are required for analysis")
@@ -2035,6 +2049,7 @@ export const GenerateGoogleResultsVsQueriesGraphSchema = z.object({
 });
 
 export const GenerateSEOGraphSchema = z.object({
+	limit: searchResultsLimitField,
 	text: z
 		.string()
 		.min(1, "Text is required for SEO analysis")
