@@ -44,6 +44,7 @@ export const generateGoogleResultsVsQueriesGraphTool = {
 
 			const response = await makeInfraNodusRequest(endpoint, {
 				searchQuery: params.queries.join(","),
+				limit: String(params.limit),
 				aiTopics: "true",
 				importLanguage: params.importLanguage || "EN",
 				importCountry: params.importCountry || "US",

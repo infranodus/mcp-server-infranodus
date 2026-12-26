@@ -222,6 +222,7 @@ export const generateSEOGraphTool = {
 				"/import/googleSearchResultsGraph?doNotSave=true&addStats=true&includeGraphSummary=true&extendedGraphSummary=true&includeGraph=false&includeStatements=false&compactGraph=true&compactStatements=true&aiTopics=true",
 				{
 					searchQuery: queries.join(","),
+					limit: String(params.limit),
 					aiTopics: "true",
 					importLanguage: params.importLanguage,
 					importCountry: params.importCountry,
@@ -339,6 +340,7 @@ export const generateSEOGraphTool = {
 				"/import/googleSearchVsIntentGraph?doNotSave=true&addStats=true&includeGraphSummary=false&extendedGraphSummary=true&includeGraph=false&includeStatements=true&compactGraph=true&compactStatements=true&aiTopics=true",
 				{
 					searchQuery: queries.join(","),
+					limit: String(params.limit),
 					aiTopics: "true",
 					importLanguage: params.importLanguage,
 					importCountry: params.importCountry,
